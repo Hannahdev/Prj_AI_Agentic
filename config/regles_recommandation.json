@@ -1,0 +1,260 @@
+{
+  "version": "1.1",
+  "date_verification": "2026-12-11",
+  "parametre": "pm25",
+  "unite": "µg/m³",
+  "referentiel_par_defaut": "epa",
+  "note_importante": "Les bornes de l'EPA comme celles de l'OMS portent sur des MOYENNES SUR 24 HEURES. Nos mesures sont horaires. Le module applique donc le NowCast de l'EPA (moyenne pondérée des 12 dernières heures) avant de classer, comme le fait AirNow pour publier un niveau à partir de données horaires. À défaut d'historique suffisant, la valeur horaire brute est utilisée et le champ `methode_valeur` le signale.",
+  "referentiels": {
+    "epa": {
+      "nom": "Indice de qualité de l'air (AQI) de l'EPA pour le PM2.5",
+      "source": "U.S. EPA, Final Updates to the Air Quality Index (AQI) for Particulate Matter, février 2024 ; table AQS des bornes d'AQI",
+      "url": "https://www.epa.gov/system/files/documents/2024-02/pm-naaqs-air-quality-index-fact-sheet.pdf",
+      "version_bornes": "révision 2024",
+      "remarque_version": "La révision de 2024 a abaissé la borne bon/modéré à 9,0 µg/m³ et déplacé les bornes hautes de 150,4 et 250,4 (table de 2012) vers 125,4 et 225,4.",
+      "base_temporelle": "moyenne sur 24 h",
+      "niveaux": [
+        {
+          "code": "bon",
+          "libelle": "Bon",
+          "aqi": [
+            0,
+            50
+          ],
+          "pm25": [
+            0.0,
+            9.0
+          ],
+          "couleur": "#00e400"
+        },
+        {
+          "code": "modere",
+          "libelle": "Modéré",
+          "aqi": [
+            51,
+            100
+          ],
+          "pm25": [
+            9.1,
+            35.4
+          ],
+          "couleur": "#ffff00"
+        },
+        {
+          "code": "mauvais_sensibles",
+          "libelle": "Mauvais pour les personnes sensibles",
+          "aqi": [
+            101,
+            150
+          ],
+          "pm25": [
+            35.5,
+            55.4
+          ],
+          "couleur": "#ff7e00"
+        },
+        {
+          "code": "mauvais",
+          "libelle": "Mauvais",
+          "aqi": [
+            151,
+            200
+          ],
+          "pm25": [
+            55.5,
+            125.4
+          ],
+          "couleur": "#ff0000"
+        },
+        {
+          "code": "tres_mauvais",
+          "libelle": "Très mauvais",
+          "aqi": [
+            201,
+            300
+          ],
+          "pm25": [
+            125.5,
+            225.4
+          ],
+          "couleur": "#8f3f97"
+        },
+        {
+          "code": "dangereux",
+          "libelle": "Dangereux",
+          "aqi": [
+            301,
+            500
+          ],
+          "pm25": [
+            225.5,
+            325.4
+          ],
+          "couleur": "#7e0023"
+        }
+      ]
+    },
+    "oms": {
+      "nom": "Lignes directrices de l'OMS sur la qualité de l'air",
+      "source": "Organisation mondiale de la santé, WHO global air quality guidelines, 2021",
+      "url": "https://www.who.int/publications/i/item/9789240034228",
+      "version_bornes": "2021",
+      "remarque_version": "Valeur guide PM2.5 sur 24 h : 15 µg/m³. Les paliers supérieurs reprennent les cibles intermédiaires 4 à 1 de l'OMS (25 ; 37,5 ; 50 ; 75 µg/m³).",
+      "base_temporelle": "moyenne sur 24 h",
+      "niveaux": [
+        {
+          "code": "bon",
+          "libelle": "Conforme à la valeur guide de l'OMS",
+          "pm25": [
+            0.0,
+            15.0
+          ],
+          "couleur": "#00e400"
+        },
+        {
+          "code": "modere",
+          "libelle": "Au-dessus de la valeur guide (cible intermédiaire 4)",
+          "pm25": [
+            15.1,
+            25.0
+          ],
+          "couleur": "#ffff00"
+        },
+        {
+          "code": "mauvais_sensibles",
+          "libelle": "Cible intermédiaire 3 dépassée",
+          "pm25": [
+            25.1,
+            37.5
+          ],
+          "couleur": "#ff7e00"
+        },
+        {
+          "code": "mauvais",
+          "libelle": "Cible intermédiaire 2 dépassée",
+          "pm25": [
+            37.6,
+            50.0
+          ],
+          "couleur": "#ff0000"
+        },
+        {
+          "code": "tres_mauvais",
+          "libelle": "Cible intermédiaire 1 dépassée",
+          "pm25": [
+            50.1,
+            75.0
+          ],
+          "couleur": "#8f3f97"
+        },
+        {
+          "code": "dangereux",
+          "libelle": "Très au-dessus de toutes les cibles de l'OMS",
+          "pm25": [
+            75.1,
+            1000.0
+          ],
+          "couleur": "#7e0023"
+        }
+      ]
+    }
+  },
+  "conseils": {
+    "bon": {
+      "resume": "L'air est de bonne qualité.",
+      "population_generale": [
+        "Aucune précaution particulière : toutes les activités en extérieur sont possibles."
+      ],
+      "personnes_sensibles": [
+        "Aucune précaution particulière."
+      ],
+      "masque": false,
+      "fenetres": "Aération possible sans restriction."
+    },
+    "modere": {
+      "resume": "La qualité de l'air est acceptable.",
+      "population_generale": [
+        "Les activités en extérieur restent possibles sans restriction."
+      ],
+      "personnes_sensibles": [
+        "En cas de gêne respiratoire inhabituelle, réduire les efforts intenses et prolongés en extérieur."
+      ],
+      "masque": false,
+      "fenetres": "Aération possible, de préférence aux heures les moins chargées."
+    },
+    "mauvais_sensibles": {
+      "resume": "L'air est mauvais pour les personnes sensibles.",
+      "population_generale": [
+        "Les activités en extérieur restent possibles.",
+        "Réduire les efforts très intenses et prolongés."
+      ],
+      "personnes_sensibles": [
+        "Réduire les efforts physiques en extérieur.",
+        "Reporter le sport en extérieur si possible.",
+        "Garder son traitement habituel à portée de main (asthme notamment)."
+      ],
+      "masque": false,
+      "fenetres": "Aérer brièvement, aux heures où les niveaux sont les plus bas."
+    },
+    "mauvais": {
+      "resume": "L'air est mauvais pour tout le monde.",
+      "population_generale": [
+        "Réduire les efforts physiques en extérieur.",
+        "Reporter le sport en extérieur."
+      ],
+      "personnes_sensibles": [
+        "Éviter les sorties non nécessaires.",
+        "Rester à l'intérieur autant que possible.",
+        "Consulter en cas de gêne respiratoire."
+      ],
+      "masque": true,
+      "fenetres": "Garder les fenêtres fermées ; aérer très brièvement si nécessaire."
+    },
+    "tres_mauvais": {
+      "resume": "L'air est très mauvais.",
+      "population_generale": [
+        "Éviter toute activité physique en extérieur.",
+        "Limiter les déplacements non nécessaires."
+      ],
+      "personnes_sensibles": [
+        "Rester à l'intérieur.",
+        "Consulter sans attendre en cas de difficulté respiratoire."
+      ],
+      "masque": true,
+      "fenetres": "Fenêtres fermées. Si un purificateur d'air est disponible, l'utiliser."
+    },
+    "dangereux": {
+      "resume": "L'air est dangereux pour toute la population.",
+      "population_generale": [
+        "Rester à l'intérieur, fenêtres fermées.",
+        "Annuler toute activité en extérieur."
+      ],
+      "personnes_sensibles": [
+        "Rester à l'intérieur.",
+        "Contacter un professionnel de santé au moindre symptôme."
+      ],
+      "masque": true,
+      "fenetres": "Fenêtres fermées en permanence."
+    }
+  },
+  "modeles_texte": {
+    "sanitaire": "Qualité de l'air à {lieu} : {libelle_niveau} ({valeur} {unite}{mention_methode}). {resume} {conseil_general}",
+    "sanitaire_avec_prevision": "Qualité de l'air à {lieu} : {libelle_niveau} ({valeur} {unite}{mention_methode}). {resume} Prévision à {horizon_h} h : {valeur_prevue} {unite}. {conseil_general}",
+    "anomalie_locale": "{lieu} : valeur INHABITUELLE pour ce site, {valeur} {unite}, au niveau de ses heures les plus chargées ({seuil} {unite}, p99). {mention_non_calibre} Aucune consigne sanitaire ne peut être donnée sur cette seule base.",
+    "anomalie_locale_sous_seuil": "{lieu} : {valeur} {unite}, valeur habituelle pour ce site — son seuil d'anomalie local est de {seuil} {unite} (p99 de ses propres mesures). {mention_non_calibre} Aucune consigne sanitaire ne peut être donnée sur cette seule base.",
+    "mention_fiabilite_peu_fiable": "À prendre avec prudence : ce capteur présente {trous_pct} % d'heures manquantes.",
+    "mention_fiabilite_exclu": "Ce capteur est écarté du système ({trous_pct} % d'heures manquantes) : aucune conclusion n'en est tirée.",
+    "mention_non_calibre": "Mesure issue d'un capteur bas coût NON CALIBRÉ, faute de station de référence : le niveau est indicatif et n'est pas confirmé."
+  },
+  "reformulation_llm": {
+    "actif": true,
+    "fournisseur": "ollama",
+    "url": "http://localhost:11434/api/generate",
+    "modele": "llama3.2",
+    "delai_max_s": 20,
+    "temperature": 0.2,
+    "consigne_systeme": "Tu reformules un bulletin de qualité de l'air en français simple et clair, pour un public non spécialiste. RÈGLES ABSOLUES : n'ajoute aucun chiffre, aucun lieu et aucun conseil qui ne soient pas déjà dans le texte fourni ; ne retire aucune mention d'incertitude ni d'absence de calibration ; ne donne pas de conseil médical ; reste sous 60 mots ; réponds uniquement par le texte reformulé, sans commentaire.",
+    "repli": "En cas d'indisponibilité, de dépassement du délai, ou si la reformulation introduit un chiffre absent du texte d'origine, le texte modèle est conservé tel quel."
+  },
+  "note_version": "1.1 (11 décembre 2026) : le régime non calibré distingue désormais une valeur au-dessus du seuil local d'une valeur ordinaire. En 1.0, tout bulletin de capteur non calibré annonçait « valeur inhabituelle » et un niveau 'vigilance', même à 12 µg/m³ contre un p99 de 61,7 : c'était la même sur-alerte que celle corrigée au niveau des alertes, restée dans le texte. Les bornes des référentiels ne changent pas."
+}

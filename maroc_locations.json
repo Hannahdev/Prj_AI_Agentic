@@ -1,0 +1,86 @@
+{
+  "Benguerir": [
+    {
+      "location_id": 2707661,
+      "nom": "UM6P_Bengeurir1",
+      "sensor_id": 8728277,
+      "isMonitor": false,
+      "isMobile": false,
+      "lat": 32.2136214,
+      "lon": -7.9359933,
+      "provider": "AirGradient",
+      "licences": [
+        "CC BY 4.0"
+      ],
+      "timezone": "Africa/Casablanca",
+      "first": "2024-04-04T10:00:00Z",
+      "last": "2025-03-26T15:00:00Z"
+    },
+    {
+      "location_id": 3171796,
+      "nom": "UM6P_Bengeurir2",
+      "sensor_id": 11051906,
+      "isMonitor": false,
+      "isMobile": false,
+      "lat": 32.2136214,
+      "lon": -7.9359933,
+      "provider": "AirGradient",
+      "licences": [
+        "CC BY 4.0"
+      ],
+      "timezone": "Africa/Casablanca",
+      "first": "2024-10-23T08:00:00Z",
+      "last": "2026-12-11T00:00:00Z"
+    },
+    {
+      "location_id": 3847229,
+      "nom": "ARC Air",
+      "sensor_id": 12592756,
+      "isMonitor": false,
+      "isMobile": false,
+      "lat": 32.21931682253332,
+      "lon": -7.931065758934492,
+      "provider": "AirGradient",
+      "licences": [
+        "CC BY 4.0"
+      ],
+      "timezone": "Africa/Casablanca",
+      "first": "2025-03-26T14:00:00Z",
+      "last": "2026-11-29T16:00:00Z"
+    },
+    {
+      "location_id": 6393858,
+      "nom": "sap3",
+      "sensor_id": 16550699,
+      "isMonitor": false,
+      "isMobile": false,
+      "lat": 32.21995513052699,
+      "lon": -7.934196518213869,
+      "provider": "AirGradient",
+      "licences": [
+        "CC BY 4.0"
+      ],
+      "timezone": "Africa/Casablanca",
+      "first": "2026-06-08T13:00:00Z",
+      "last": "2026-06-08T13:00:00Z"
+    }
+  ],
+  "Marrakech": [
+    {
+      "location_id": 2851582,
+      "nom": "Marrakech-Residence Mima",
+      "sensor_id": 9255953,
+      "isMonitor": false,
+      "isMobile": false,
+      "lat": 31.660974,
+      "lon": -8.027883,
+      "provider": "AirGradient",
+      "licences": [
+        "CC BY 4.0"
+      ],
+      "timezone": "Africa/Casablanca",
+      "first": "2024-05-17T16:00:00Z",
+      "last": "2026-12-11T00:00:00Z"
+    }
+  ]
+}

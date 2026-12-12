@@ -1,0 +1,46 @@
+Ville,Ref_ID,Ref_Nom,Air_ID,Air_Nom,Distance_km,Debut_Commun,Fin_Commune,Chevauchement_jours
+Los Angeles,7936,Los Angeles - N. Mai,2945078,N. Main Street Collocation,0.01,2024-07-29,2026-12-07,861
+Los Angeles,7936,Los Angeles - N. Mai,1001754,A424LYXV,0.01,2021-12-19,2022-12-30,375
+San Francisco,2009,San Francisco,938377,San Francisco,0.11,2022-04-13,2024-12-12,974
+San Francisco,2009,San Francisco,3409102,Air District Reference Site (BC),0.11,2025-02-18,2026-02-24,371
+Berlin,2162180,Berlin Karl-Marx-Straße II,3349325,Berlin-Neukoelln Donaustrasse North,0.12,2025-01-04,2026-11-23,687
+Londres,154,Westminster - Marylebone Road,2453304,Marylebone Road,0.14,2024-02-20,2026-12-07,1021
+Londres,154,Westminster - Marylebone Road,2453319,Marylebone Road,0.14,2024-02-20,2026-12-07,1021
+Londres,225802,Southwark - Vicarage Grove,1462792,"UAL Creative Computing Institute, Greencoat Building",0.19,2023-08-21,2025-03-31,588
+Londres,225803,Lewisham - Honor Oak Park,2453309,Honor Oak Park,0.22,2024-02-20,2025-07-01,497
+Londres,225803,Lewisham - Honor Oak Park,2453312,Honor Oak Park,0.22,2024-02-20,2025-04-14,418
+Los Angeles,7936,Los Angeles - N. Mai,4433531,LA State Historic Park ,0.26,2025-05-17,2026-12-07,568
+Londres,225852,Wandsworth - Putney High Street,3308939,Putney High Street,0.27,2024-12-10,2026-08-28,626
+Londres,225839,Wandsworth - Battersea,3308940,Nine Elms Lane,0.31,2024-12-10,2026-02-19,435
+Londres,225839,Wandsworth - Battersea,3308944,St Mary's RC Primary,0.4,2024-12-10,2026-03-19,463
+Londres,225719,Brent - John Keble Primary School,3057947,Harlesden HP1,0.44,2024-09-11,2026-08-28,716
+Londres,225851,Wandsworth - Putney,3308939,Putney High Street,0.44,2024-12-10,2026-08-28,626
+Londres,225850,Wandsworth - Tooting High Street,3308933,Mitcham Road,0.44,2024-12-10,2026-03-01,446
+San Francisco,2009,San Francisco,5053509,Potrero Hill,0.47,2025-07-12,2026-12-07,512
+Londres,225719,Brent - John Keble Primary School,3057948,Harlesden LP1,0.53,2024-09-11,2026-08-28,716
+Berlin,2993,Berlin Neukölln,3349325,Berlin-Neukoelln Donaustrasse North,0.54,2025-01-04,2026-11-23,687
+Londres,225839,Wandsworth - Battersea,3308937,Battersea Park Road,0.56,2024-12-10,2026-03-19,463
+Londres,225719,Brent - John Keble Primary School,3057946,Harlesden HP2,0.67,2024-09-11,2026-08-28,716
+San Francisco,2009,San Francisco,2812648,UCSF Mission Bay,0.73,2024-04-24,2026-12-07,957
+Londres,225719,Brent - John Keble Primary School,3057945,Harlesden LP2,0.79,2024-09-11,2026-08-28,716
+Berlin,2162180,Berlin Karl-Marx-Straße II,2977853,Berlin-Neukoelln Donaustr.,0.86,2024-07-24,2026-04-29,644
+San Francisco,2009,San Francisco,3392394,9th St. and Brannan St. (BC),0.9,2025-02-05,2026-04-15,434
+San Francisco,2009,San Francisco,947140,Fitness SF,0.91,2022-08-16,2025-01-13,880
+Londres,225848,Westminster - Oxford Street,2453304,Marylebone Road,0.96,2024-02-20,2026-04-01,770
+Londres,225848,Westminster - Oxford Street,2453319,Marylebone Road,0.96,2024-02-20,2026-04-01,770
+New Delhi,5586,"Sirifort, Delhi - CPCB",6145551,Anand Lok,0.96,2025-11-28,2026-12-07,374
+San Francisco,2009,San Francisco,947128,7th and Bryant,1.12,2022-10-12,2024-09-27,715
+Los Angeles,7936,Los Angeles - N. Mai,947235,Solano ES (6836),1.18,2022-02-18,2026-12-07,1753
+Londres,927171,Regent Street (The Crown Estate),3326810,NASA GSFC Rutgers Calib. N16,1.2,2024-12-19,2026-12-07,717
+New Delhi,10484,"Sri Aurobindo Marg, Delhi - DPCC",6148686,"IIT Delhi, Delhi - IITM",1.24,2025-12-01,2026-12-07,371
+Berlin,2993,Berlin Neukölln,2977853,Berlin-Neukoelln Donaustr.,1.26,2024-07-24,2026-04-29,644
+Londres,225852,Wandsworth - Putney High Street,3309037,West Hill,1.32,2024-12-10,2026-03-18,462
+Londres,225771,Richmond Upon Thames - Barnes Wetlands,3308942,"High St, Barnes",1.33,2024-12-10,2026-03-10,455
+Londres,154,Westminster - Marylebone Road,3326810,NASA GSFC Rutgers Calib. N16,1.36,2024-12-19,2026-12-07,717
+Berlin,2162181,Berlin Silbersteinstraße 5,2977853,Berlin-Neukoelln Donaustr.,1.36,2024-07-24,2026-04-29,644
+Londres,225801,Westminster - Elizabeth Bridge,3308940,Nine Elms Lane,1.36,2024-12-10,2026-02-19,435
+Londres,225805,Lavender Hill,3308936,Wandsworth Bridge,1.36,2024-12-10,2026-02-10,426
+San Francisco,2009,San Francisco,947137,Bessie Carmichael School,1.39,2022-04-13,2024-09-27,897
+Londres,225713,Brent - ARK Franklin Primary Academy,3057945,Harlesden LP2,1.4,2024-09-11,2026-08-28,716
+Londres,225807,Westminster - Covent Garden,3326810,NASA GSFC Rutgers Calib. N16,1.43,2024-12-19,2026-04-01,467
+Londres,225851,Wandsworth - Putney,3309037,West Hill,1.44,2024-12-10,2026-03-18,462

@@ -1,0 +1,26 @@
+# Le secret ne doit jamais entrer dans une image : elle se partage, et un
+# `docker history` relit les couches.
+.env
+.env.*
+
+# Les gros dossiers sont MONTÉS au besoin, pas copiés : 150 Mo de modèles et
+# 25 Mo de données dans chaque couche d'image, sans bénéfice.
+models/
+data/
+results/
+
+# Caches et artefacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+.git/
+.gitignore
+.venv/
+venv/
+.vscode/
+.idea/
+
+# Notebooks et figures : hors exécution
+*.ipynb
+*.png

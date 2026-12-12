@@ -1,0 +1,36 @@
+# --- secrets : ne jamais versionner -------------------------------------
+# .env contient OPENAQ_API_KEY. Une clé poussée sur un dépôt public reste
+# dans l'historique même après suppression du fichier : il faut la révoquer.
+.env
+.env.*
+!.env.example
+
+# --- données brutes et dérivées ------------------------------------------
+# Régénérables par les ETL (etl_01 à etl_06) ; 25 Mo, et la licence OpenAQ
+# s'applique à la redistribution.
+data/
+results/
+
+# --- modèles entraînés ---------------------------------------------------
+# 150 Mo au total. Régénérables : etl_03 -> calibration_model.pkl,
+# notebook 06 -> fusion_calibrateur.pkl, notebook 07 -> forecast_models.pkl
+# et anomaly_detector.pkl. Les outils de src/tools/ en ont besoin à
+# l'exécution : à récupérer hors dépôt ou à réentraîner.
+models/*.pkl
+
+# --- caches Python et pytest ---------------------------------------------
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ipynb_checkpoints/
+
+# --- environnements et IDE -----------------------------------------------
+.venv/
+venv/
+.vscode/
+.idea/
+
+# --- système ------------------------------------------------------------
+Thumbs.db
+desktop.ini
+.DS_Store

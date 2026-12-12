@@ -1,0 +1,217 @@
+# =====================================================================
+# Projet « Sujet 31 : agent de détection et de prévision de la pollution de
+# l'air par fusion de capteurs ». Pile complète : base, API, tableau de bord.
+#
+# DÉMARRAGE COMPLET (étape 13) :
+#   docker compose up -d --build
+#   docker compose run --rm loader        # charge les données, une seule fois
+#   -> tableau de bord : http://localhost:8501
+#   -> API et sa documentation : http://localhost:8000/docs
+#
+# Le schéma db/schema.sql est exécuté automatiquement au PREMIER démarrage
+# (volume vide). Pour le rejouer après modification :
+#   docker compose down -v && docker compose up -d --build
+#
+# TROIS DOSSIERS SONT MONTÉS, PAS COPIÉS DANS L'IMAGE :
+#   models/   150 Mo de modèles entraînés, dont les outils ont besoin à
+#             l'exécution. Sans eux, la calibration, les anomalies et la
+#             prévision ne peuvent pas fonctionner.
+#   data/ et results/  seulement nécessaires au chargeur.
+# Ils sont montés en lecture seule : un conteneur n'a aucune raison de les
+# modifier.
+# =====================================================================
+
+services:
+  db:
+    # PostGIS est nécessaire pour la colonne geography des capteurs
+    # (carte du dashboard, recherche par rayon).
+    image: postgis/postgis:16-3.4
+    container_name: airq_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-airquality}
+      POSTGRES_USER: ${POSTGRES_USER:-airq}
+      # EXIGE, sans valeur par defaut : un mot de passe ecrit dans ce fichier
+      # serait versionne. Il est lu depuis .env, qui est hors du depot.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?manquant - copier .env.example vers .env et y mettre un mot de passe}"
+      # Accélère un peu les chargements en masse ; acceptable pour un projet d'étude.
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      TZ: UTC
+      PGTZ: UTC
+    ports:
+      # 127.0.0.1 EN PREFIXE : sans lui, Docker publie sur 0.0.0.0 et la base
+      # devient joignable par tout le reseau local, en contournant le pare-feu
+      # de Windows (Docker insere ses propres regles).
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # Tout fichier .sql de ce dossier est joué à l'initialisation, par ordre alphabétique.
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-airq} -d ${POSTGRES_DB:-airquality}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  # -------------------------------------------------------------------
+  # API FastAPI
+  # -------------------------------------------------------------------
+  api:
+    build: .
+    image: airq_app
+    container_name: airq_api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      # 5432 EN DUR, et non ${POSTGRES_PORT}. Cette variable règle le port publié
+      # sur la machine ; à l'intérieur du réseau de compose, PostgreSQL écoute
+      # toujours sur 5432. La reprendre ici casserait la connexion dès que
+      # quelqu'un publie la base sur un autre port.
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-airquality}
+      POSTGRES_USER: ${POSTGRES_USER:-airq}
+      # EXIGE, sans valeur par defaut : un mot de passe ecrit dans ce fichier
+      # serait versionne. Il est lu depuis .env, qui est hors du depot.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?manquant - copier .env.example vers .env et y mettre un mot de passe}"
+      # Adresse d'Ollama DANS le réseau de compose. Si le service n'est pas
+      # démarré (le profil « llm » est absent du démarrage normal), l'appel
+      # échoue et le texte modèle est conservé : c'est le repli prévu, pas une
+      # panne.
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434/api/generate}
+      OLLAMA_MODELE: ${OLLAMA_MODELE:-llama3.2:1b}
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${API_PORT:-8000}:8000"
+    volumes:
+      - ./models:/app/models:ro
+    healthcheck:
+      # /health répond toujours 200 et porte son diagnostic dans le corps ;
+      # on teste donc la joignabilité, pas le contenu.
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8000/health > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  # -------------------------------------------------------------------
+  # Tableau de bord Streamlit
+  # -------------------------------------------------------------------
+  dashboard:
+    build: .
+    image: airq_app
+    container_name: airq_dashboard
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      # Le tableau de bord ne parle qu'à l'API, et par le réseau de compose :
+      # « api » est le nom du service, pas une adresse de la machine.
+      API_URL: http://api:8000
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
+    command:
+      - streamlit
+      - run
+      - dashboard/app.py
+      - --server.port=8501
+      # 0.0.0.0 À L'INTÉRIEUR du conteneur seulement : sans cela Streamlit
+      # n'écouterait que la boucle locale du conteneur et la redirection de port
+      # ne mènerait nulle part. L'exposition réelle reste décidée par `ports`.
+      - --server.address=0.0.0.0
+      - --server.headless=true
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8501/_stcore/health > /dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # -------------------------------------------------------------------
+  # Chargeur de données — service à usage unique
+  # -------------------------------------------------------------------
+  # POURQUOI un profil : ce service ne doit PAS démarrer avec les autres. Il
+  # tourne une fois, écrit en base, et s'arrête. `docker compose up` le
+  # relancerait à chaque fois.
+  #   docker compose run --rm loader
+  loader:
+    build: .
+    image: airq_app
+    container_name: airq_loader
+    profiles: ["chargement"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PORT: 5432
+      POSTGRES_DB: ${POSTGRES_DB:-airquality}
+      POSTGRES_USER: ${POSTGRES_USER:-airq}
+      # EXIGE, sans valeur par defaut : un mot de passe ecrit dans ce fichier
+      # serait versionne. Il est lu depuis .env, qui est hors du depot.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?manquant - copier .env.example vers .env et y mettre un mot de passe}"
+      TZ: UTC
+    volumes:
+      - ./models:/app/models:ro
+      - ./data:/app/data:ro
+      - ./results:/app/results:ro
+    command: ["python", "db/load_data.py"]
+
+  # -------------------------------------------------------------------
+  # Ollama — reformulation des bulletins par un LLM local (étape 15)
+  # -------------------------------------------------------------------
+  # POURQUOI un profil : ce service pèse 1,5 Go d'image plus le modèle, et le
+  # projet fonctionne entièrement sans lui — le texte modèle est toujours
+  # produit, le LLM ne fait que le reformuler. Il ne doit donc pas être une
+  # dépendance du démarrage normal.
+  #   docker compose --profile llm up -d
+  #   docker compose exec ollama ollama pull llama3.2:1b
+  #
+  # POURQUOI aucun port publié : rien d'extérieur n'a besoin de parler à Ollama.
+  # Seule l'API le joint, par le réseau interne de compose.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: airq_ollama
+    restart: unless-stopped
+    profiles: ["llm"]
+    environment:
+      TZ: UTC
+    volumes:
+      # Les modèles téléchargés survivent à un redémarrage : sans ce volume, il
+      # faudrait retélécharger plus d'un gigaoctet à chaque fois.
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD-SHELL", "ollama list > /dev/null"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 30s
+
+  # Interface web facultative, pratique pour la démonstration et la soutenance.
+  # Démarrer avec :  docker compose --profile outils up -d
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: airq_pgadmin
+    restart: unless-stopped
+    profiles: ["outils"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:-admin@projet.local}
+      PGADMIN_DEFAULT_PASSWORD: "${PGADMIN_PASSWORD:?manquant - voir .env.example}"
+      PGADMIN_CONFIG_SERVER_MODE: "False"
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-5050}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+
+volumes:
+  pgdata:
+  pgadmin_data:
+  ollama_models:

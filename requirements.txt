@@ -1,0 +1,36 @@
+# Projet 31 — agent de détection et de prévision de la pollution de l'air
+# Versions effectivement utilisées pour les validations (11 décembre 2026)
+# en commentaire, pour que le binôme puisse reproduire à l'identique.
+
+# --- base de données ---
+psycopg2-binary>=2.9          # 2.9.13
+
+# --- données et modèles ---
+pandas>=2.0                   # 2.3.3
+scikit-learn>=1.7             # 1.9.0
+joblib
+matplotlib
+numpy
+
+# --- collecte OpenAQ ---
+requests
+python-dotenv
+
+# --- agents ---
+langgraph>=1.3                # 1.3.2
+
+# --- backend (étape 10) ---
+fastapi>=0.115                # 0.167.0
+uvicorn[standard]>=0.30       # 0.56.0
+pydantic>=2.9                 # 2.12.4
+
+# --- dashboard (étape 12) ---
+streamlit>=1.40               # 1.51.0
+plotly>=6.0                   # 6.3.0  (graphiques et carte du tableau de bord)
+altair>=5.0                   # 5.5.0  (fourni avec streamlit, plus utilisé ici)
+# pydeck               # NON installé, et plus nécessaire : la carte est un
+#                      # Scattermap Plotly, avec repli sans tuiles.
+
+# --- tests ---
+pytest>=8                     # 8.4.2
+httpx>=0.27                   # 0.28.1  (requis par fastapi.testclient)
