@@ -113,6 +113,14 @@ services:
       # « api » est le nom du service, pas une adresse de la machine.
       API_URL: http://api:8000
       TZ: UTC
+      # Mise en mots facultative par Gemini. AUCUNE VALEUR ÉCRITE ICI : ces
+      # lignes ne font que transmettre ce qui se trouve dans .env, hors du
+      # dépôt. Vides, le tableau de bord écrit ses textes modèles — c'est la
+      # voie normale, et elle ne dépend d'aucun réseau.
+      LLM_MESSAGE_PROVIDER: ${LLM_MESSAGE_PROVIDER:-template}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_TIMEOUT_S: ${GEMINI_TIMEOUT_S:-}
     ports:
       - "127.0.0.1:${DASHBOARD_PORT:-8501}:8501"
     command:

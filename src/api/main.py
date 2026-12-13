@@ -17,6 +17,7 @@ Lancement :
     http://127.0.0.1:8000/docs
 """
 
+import os
 from datetime import datetime
 from typing import Optional
 
@@ -43,8 +44,9 @@ app = FastAPI(
         "fusion de capteurs.\n\n"
         "**Règle à connaître avant de lire un chiffre.** Les capteurs de Los Angeles "
         "sont calibrés contre une station de référence co-localisée (AirNow, à "
-        "0,01 km). Les capteurs du Maroc n'ont AUCUNE référence : leurs valeurs ne "
-        "sont pas confirmées. Chaque réponse porte donc `calibrable` ou "
+        "0,01 km). Les capteurs sans référence co-localisée — ceux du Maroc, gardés "
+        "en base pour les travaux de calibration croisée — ne sont pas "
+        "confirmés. Chaque réponse porte donc `calibrable` ou "
         "`donnees_non_calibrees`, et aucune consigne sanitaire n'est jamais émise "
         "sur une donnée non calibrée.\n\n"
         "**Les trous ne sont jamais comblés.** Une heure sans mesure vaut `null`, "
@@ -57,6 +59,28 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"],
 
 REPONSES_ERREUR = {404: {"model": sc.Erreur}, 409: {"model": sc.Erreur},
                    422: {"model": sc.Erreur}, 503: {"model": sc.Erreur}}
+
+# =====================================================================
+# périmètre de l'application
+# =====================================================================
+# L'application sert LOS ANGELES. Quand une route de lecture est appelée sans
+# aucun filtre de lieu, elle répond donc pour Los Angeles.
+#
+# POURQUOI ce n'est PAS une suppression : les capteurs marocains restent en
+# base, restent collectés par les scripts ETL, et restent interrogeables par
+# l'API — il suffit de nommer le lieu (`?ville=Marrakech`) ou de demander tout
+# le catalogue (`?ville=toutes`, `?zone=toutes`). On borne un défaut, on ne
+# retire pas une donnée : les travaux de calibration croisée du projet restent
+# rejouables.
+ZONE_APPLICATION = sc.ZONE_APPLICATION
+VILLE_APPLICATION = os.environ.get("VILLE_APPLICATION", "Los Angeles")
+# Les mots qui lèvent la restriction, en français comme en anglais.
+SANS_RESTRICTION = {"toutes", "tous", "toute", "all", "*"}
+
+
+def _hors_perimetre(valeur: Optional[str]) -> bool:
+    """Vrai si l'appelant demande explicitement tout le catalogue."""
+    return bool(valeur) and valeur.strip().lower() in SANS_RESTRICTION
 
 # Le graphe d'agents est compilé une fois par connexion, puis réutilisé.
 _graphes = {}
@@ -112,7 +136,9 @@ def health(conn=Depends(obtenir_connexion)):
          summary="Liste des capteurs, avec fiabilité et statut de calibration")
 def liste_capteurs(
     conn=Depends(obtenir_connexion),
-    ville: Optional[str] = Query(default=None, examples=["Marrakech"]),
+    ville: Optional[str] = Query(
+        default=None, examples=["Los Angeles"],
+        description="Los Angeles par défaut ; « toutes » pour le catalogue entier"),
     calibrable: Optional[bool] = Query(
         default=None, description="true : seuls les capteurs calibrés"),
     inclure_exclus: bool = Query(
@@ -122,7 +148,12 @@ def liste_capteurs(
 
     `calibrable` et `fiabilite` sont les deux champs à lire en premier : ils décident
     du régime de seuil applicable et du type d'alerte autorisé.
+
+    Sans `ville`, la réponse porte sur **Los Angeles**, le périmètre de
+    l'application. `?ville=toutes` rend le catalogue complet, capteurs marocains
+    compris : rien n'a été retiré de la base.
     """
+    ville = None if _hors_perimetre(ville) else (ville or VILLE_APPLICATION)
     if inclure_exclus:
         table = resume_fiabilite(conn)
         codes = list(table["code"])
@@ -320,8 +351,10 @@ def forecast_thresholds():
 @app.get("/anomalies", response_model=sc.ReponseAnomalies, tags=["anomalies"],
          responses=REPONSES_ERREUR, summary="Anomalies d'un capteur ou d'une zone")
 def anomalies(
-    code: Optional[str] = Query(default=None, examples=["marrakech_mima"]),
-    zone: Optional[str] = Query(default=None, examples=["los_angeles"]),
+    code: Optional[str] = Query(default=None, examples=["pm25_air_main"]),
+    zone: Optional[str] = Query(
+        default=None, examples=["los_angeles"],
+        description="los_angeles par défaut si aucun code n'est donné"),
     debut: Optional[datetime] = Query(default=None),
     fin: Optional[datetime] = Query(default=None),
     seulement_anomalies: bool = Query(
@@ -338,11 +371,15 @@ def anomalies(
     Un capteur de fiabilité `exclu` renvoie 409 : il ne doit alimenter aucune
     anomalie. Un résultat vide se lirait « aucune anomalie », ce qui serait faux.
     """
-    if (code is None) == (zone is None):
+    # Sans cible, l'application répond pour sa zone. Avec les deux, elle refuse :
+    # un capteur et une zone ne se moyennent pas.
+    if code is None and zone is None:
+        zone = ZONE_APPLICATION
+    elif code is not None and zone is not None:
         raise HTTPException(status_code=422, detail={
             "erreur": "contrat_donnees",
             "detail": "Fournir soit code (un capteur), soit zone, pas les deux.",
-            "aide": "Exemples : ?code=marrakech_mima ou ?zone=los_angeles"})
+            "aide": "Exemples : ?code=pm25_air_main ou ?zone=los_angeles"})
     verifier_periode(debut, fin)
     try:
         fiche = decrire_capteur(conn, code) if code else None
@@ -382,8 +419,10 @@ def anomalies(
 @app.get("/alerts", response_model=sc.ListeAlertes, tags=["alertes"],
          summary="Alertes enregistrées, avec leur type et la mention « non calibré »")
 def alerts(
-    zone: Optional[str] = Query(default=None),
-    ville: Optional[str] = Query(default=None, examples=["Marrakech"]),
+    zone: Optional[str] = Query(
+        default=None, examples=["los_angeles"],
+        description="los_angeles par défaut ; « toutes » pour toutes les zones"),
+    ville: Optional[str] = Query(default=None, examples=["Los Angeles"]),
     type: Optional[str] = Query(
         default=None, description="sanitaire, anomalie_locale, pic_prevu, panne_capteur"),
     depuis: Optional[datetime] = Query(default=None),
@@ -398,7 +437,14 @@ def alerts(
     toujours `donnees_non_calibrees = true` ainsi que la mention « non calibré » dans
     son message ; `pic_prevu` vient de la prévision ; `panne_capteur` est une
     information technique, au niveau `info`.
+
+    Sans `zone` ni `ville`, la réponse porte sur **Los Angeles**. `?zone=toutes`
+    rend les alertes de toutes les zones.
     """
+    if _hors_perimetre(zone):
+        zone = None
+    elif zone is None and ville is None:
+        zone = ZONE_APPLICATION
     table = lire_alertes(conn, zone=zone, ville=ville, type=type, depuis=depuis,
                          limite=limite)
     alertes = [

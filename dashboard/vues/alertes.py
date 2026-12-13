@@ -6,10 +6,11 @@
 #           « cette valeur est inhabituelle pour ce site ».
 # MÉTHODE : deux onglets distincts alimentés par /alerts, plus un onglet pour
 #           les pics prévus et les pannes de capteur.
-# POURQUOI cette séparation à l'écran : une seule liste mélangée laisserait
-#           croire qu'une anomalie à Marrakech est un avis sanitaire. La base
-#           interdit déjà l'inverse par une contrainte CHECK ; l'interface doit
-#           rendre la même distinction visible.
+# POURQUOI cette séparation à l'écran, même à Los Angeles où tout est calibré :
+#           une liste mélangée laisserait croire qu'une valeur « inhabituelle
+#           pour ce site » est un avis sanitaire. La base interdit déjà
+#           l'inverse par une contrainte CHECK ; l'interface rend la même
+#           distinction visible, et l'onglet vide est une information.
 # LANGUE : textes affichés en anglais, commentaires en français.
 # ============================================================
 
@@ -20,7 +21,7 @@ import streamlit as st
 
 from dashboard import charts as ch
 from dashboard import theme as th
-from dashboard.commun import (client, graphique, montrer_erreur,
+from dashboard.commun import (ZONE, client, graphique, montrer_erreur,
                               table_sous_graphique)
 
 NIVEAUX = ["info", "vigilance", "alerte"]
@@ -36,7 +37,7 @@ def afficher():
     limite = c2.slider("Rows read from the API", 20, 500, 200, step=20,
                        key="alertes_limite")
 
-    rep, err = client().alertes(limite=limite)
+    rep, err = client().alertes(zone=ZONE, limite=limite)
     if err:
         montrer_erreur(err, "Alerts")
         return
@@ -63,16 +64,16 @@ def afficher():
         th.kpi("Forecast peaks", int((a["type"] == "pic_prevu").sum()),
                note="issued 1 to 3 hours ahead")
     with cols[3]:
-        th.kpi("Uncalibrated share",
-               f"{100 * a['donnees_non_calibrees'].mean():.0f}", "%",
-               note="messages carrying the « non calibré » mention")
+        th.kpi("Sensor outages", int((a["type"] == "panne_capteur").sum()),
+               note="a station stopped reporting")
 
     comptes = a.groupby("type").size().rename("n").reset_index()
     comptes["libelle"] = comptes["type"].map(ch.LIBELLE_TYPE)
     graphique(ch.barres_alertes(
         comptes, "Stored alerts by type",
-        "Health alerts exist only on calibrated data. Every local anomaly carries "
-        "the « non calibré » mention and is capped at the vigilance level."),
+        "Health alerts exist only on data confirmed by a reference monitor. "
+        "A local anomaly carries no health advice and is capped at the "
+        "vigilance level."),
         cle="alertes_types")
 
     onglets = st.tabs(["Health alerts", "Local anomalies",
@@ -83,10 +84,18 @@ def afficher():
                    "advice.")
         _liste(a[a["type"] == "sanitaire"])
     with onglets[1]:
-        st.warning("**Uncalibrated data.** These alerts say a value is unusual "
-                   "for its own site, measured against that site's p99. They are "
-                   "not health alerts and carry no advice.")
-        _liste(a[a["type"] == "anomalie_locale"])
+        locales = a[a["type"] == "anomalie_locale"]
+        if locales.empty:
+            st.info("**None in Los Angeles.** A local anomaly only says « this "
+                    "value is unusual for this site », and it is what the "
+                    "system falls back to when a sensor has no reference "
+                    "monitor. Every Los Angeles station has one, so its "
+                    "readings get a real health level instead.")
+        else:
+            st.warning("**Unconfirmed data.** These alerts say a value is "
+                       "unusual for its own site, measured against that site's "
+                       "p99. They are not health alerts and carry no advice.")
+        _liste(locales)
     with onglets[2]:
         _liste(a[a["type"].isin(["pic_prevu", "panne_capteur"])])
 

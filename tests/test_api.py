@@ -44,10 +44,27 @@ def test_health(client):
 # =====================================================================
 # /capteurs
 # =====================================================================
-def test_capteurs_liste_complete(client):
+def test_capteurs_repond_pour_la_ville_servie(client):
+    """Sans filtre, l'API répond pour Los Angeles : c'est le périmètre servi."""
     r = client.get("/capteurs")
     assert r.status_code == 200
+    capteurs = r.json()["capteurs"]
+    assert capteurs, "Los Angeles doit porter des capteurs"
+    assert {c["ville"] for c in capteurs} == {"Los Angeles"}
+
+
+def test_capteurs_rend_le_catalogue_entier_sur_demande(client):
+    """RIEN n'a été supprimé : le catalogue complet reste accessible.
+
+    POURQUOI ce test : borner un défaut d'affichage ne doit pas devenir une
+    perte de données. Les capteurs d'autres villes restent en base, restent
+    collectés, et se lisent en les demandant.
+    """
+    r = client.get("/capteurs", params={"ville": "toutes"})
+    assert r.status_code == 200
     assert r.json()["n"] == 8
+    villes = {c["ville"] for c in r.json()["capteurs"]}
+    assert len(villes) > 1, villes
 
 
 def test_capteurs_porte_toujours_le_statut_de_calibration(client):
@@ -313,10 +330,13 @@ def test_anomalies_capteur_exclu_renvoie_409(client):
     assert "/measurements" in detail["aide"]
 
 
-def test_anomalies_exige_une_seule_cible(client):
-    assert client.get("/anomalies").status_code == 422
+def test_anomalies_refuse_deux_cibles_et_se_rabat_sur_la_zone(client):
+    """Deux cibles : refus. Aucune cible : la zone servie, pas une erreur."""
     assert client.get("/anomalies", params={"code": CAPTEUR_CALIBRE,
                                             "zone": ZONE}).status_code == 422
+    r = client.get("/anomalies")
+    assert r.status_code == 200
+    assert ZONE in r.json()["cible"]
 
 
 def test_anomalies_serie_complete(client):
@@ -433,9 +453,11 @@ def test_agents_run_capteur_marocain_sans_prevision(client):
     assert corps["degradation"] is not None
 
 
-def test_agents_run_sans_cible(client):
+def test_agents_run_sans_cible_part_sur_la_zone_servie(client):
+    """Corps vide : le cycle tourne sur Los Angeles, la zone de l'application."""
     r = client.post("/agents/run", json={})
-    assert r.status_code == 422
+    assert r.status_code == 200
+    assert r.json()["cible"] == f"zone {ZONE}"
 
 
 def test_agents_run_deux_cibles(client):

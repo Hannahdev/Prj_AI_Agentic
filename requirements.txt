@@ -34,3 +34,8 @@ altair>=5.0                   # 5.5.0  (fourni avec streamlit, plus utilisé ici
 # --- tests ---
 pytest>=8                     # 8.4.2
 httpx>=0.27                   # 0.28.1  (requis par fastapi.testclient)
+
+# Facultatif : mise en mots des cartes citoyen par Gemini. Le tableau de bord
+# fonctionne sans — il écrit alors ses textes modèles, et les tests de repli
+# tournent sans réseau ni clé.
+# google-genai>=1.0  # SDK officiel, importé seulement si LLM_MESSAGE_PROVIDER=gemini

@@ -68,15 +68,16 @@ def _fiabilite(fiches: list[dict]):
         "Dotted lines: 50 % = read with caution, 80 % = excluded. These are "
         "rules of the project, not display settings."), cle="qual_fiabilite")
 
-    st.markdown("##### What calibration changes")
+    st.markdown("##### What the reference monitor changes")
     st.markdown(
-        "- **Calibrated** (Los Angeles) — a reference station sits within about "
-        "1 km. Anomalies use the absolute 35 µg/m³ threshold and a health alert "
-        "is allowed.\n"
-        "- **NOT CALIBRATED** (Morocco) — no reference. Anomalies use each "
-        "site's own p99, every message carries the *non calibré* mention, and "
-        "**no health advice is issued**. The database refuses a health alert on "
-        "uncalibrated data, by a CHECK constraint.\n"
+        "- Every Los Angeles station sits within about 1 km of the AirNow "
+        "reference monitor, so its readings are **confirmed**: anomalies use "
+        "the absolute 35 µg/m³ threshold, and a health alert is allowed.\n"
+        "- Without a co-located reference, a sensor can only be compared with "
+        "itself: anomalies fall back to that site's own p99, and **no health "
+        "advice is issued**. The database refuses a health alert on "
+        "unconfirmed data, by a CHECK constraint — the rule holds whatever "
+        "the interface shows.\n"
         "- The gap between a raw sensor and the reference, and the gap after "
         "fusion, are measured on the **Fusion** page, over the period you pick "
         "there.")

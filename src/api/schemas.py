@@ -11,10 +11,16 @@ porte aussi `donnees_non_calibrees` ou `calibrable`. Il doit être impossible de
 un chiffre de cette API sans savoir s'il est confirmé par une station de référence.
 """
 
+import os
 from datetime import datetime
 from typing import Any, Literal, Optional
 
 from pydantic import BaseModel, Field, model_validator
+
+# Zone servie par l'application quand aucune cible n'est donnée. Définie ici
+# plutôt que dans main.py : le schéma en a besoin, et main.py la relit.
+# Les autres zones restent accessibles en les nommant explicitement.
+ZONE_APPLICATION = os.environ.get("ZONE_APPLICATION", "los_angeles")
 
 Referentiel = Literal["epa", "oms"]
 Public = Literal["population_generale", "personnes_sensibles"]
@@ -241,7 +247,7 @@ class ListeAlertes(BaseModel):
 class DemandeRun(BaseModel):
     """Entrée de POST /agents/run : exactement une cible, zone ou capteur."""
     zone: Optional[str] = Field(default=None, examples=["los_angeles"])
-    code_capteur: Optional[str] = Field(default=None, examples=["marrakech_mima"])
+    code_capteur: Optional[str] = Field(default=None, examples=["pm25_air_main"])
     ts: Optional[datetime] = Field(
         default=None, description="Heure de fin d'analyse ; dernière heure si absent")
     public: Public = "population_generale"
@@ -255,8 +261,15 @@ class DemandeRun(BaseModel):
 
     @model_validator(mode="after")
     def une_seule_cible(self):
-        if (self.zone is None) == (self.code_capteur is None):
+        # Sans cible, le cycle part sur la zone de l'application : Los Angeles.
+        # POURQUOI un défaut plutôt qu'une erreur : la page d'accueil lance ses
+        # cycles sur la zone servie, et un corps vide ne doit pas être un piège.
+        # Deux cibles restent refusées : un capteur et une zone ne se moyennent
+        # pas.
+        if self.zone is not None and self.code_capteur is not None:
             raise ValueError("Fournir soit zone, soit code_capteur, pas les deux.")
+        if self.zone is None and self.code_capteur is None:
+            self.zone = ZONE_APPLICATION
         for h in self.horizons:
             if h not in (1, 2, 3):
                 raise ValueError(f"Horizon {h} non entraîné : seuls 1, 2 et 3 h "
@@ -353,7 +366,7 @@ class ListeRuns(BaseModel):
 class DemandeFlux(BaseModel):
     """Entrée de POST /flux/start : exactement une cible, zone ou capteur."""
     zone: Optional[str] = Field(default=None, examples=["los_angeles"])
-    code: Optional[str] = Field(default=None, examples=["marrakech_mima"])
+    code: Optional[str] = Field(default=None, examples=["pm25_air_main"])
     debut: Optional[datetime] = None
     fin: Optional[datetime] = None
     pas_h: int = Field(default=1, ge=1, description="Heures livrées par pas")

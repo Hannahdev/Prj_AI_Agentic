@@ -152,7 +152,8 @@ def _afficher_run(resultat: dict):
             for c in conseils:
                 st.markdown(f"- {c}")
         else:
-            st.caption("No advice listed. On an uncalibrated sensor this is "
+            st.caption("No advice listed. On a sensor without a reference "
+                       "monitor this is "
                        "required by the data contract, not an omission.")
 
     previsions = resultat.get("previsions") or []

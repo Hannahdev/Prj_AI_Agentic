@@ -93,8 +93,8 @@ def test_le_fichier_de_config_streamlit_garde_lecoute_locale():
     # Le thème est FIGÉ, pas laissé au système : la palette des graphiques a été
     # validée contre cette surface exacte. Suivre le thème de la machine
     # changerait le fond sans revalider les contrastes.
-    assert 'base = "dark"' in config, "la palette a été validée sur fond sombre"
-    assert "#0f1b2d" in config, "la surface validée doit être celle du thème"
+    assert 'base = "light"' in config, "la palette a été validée sur fond clair"
+    assert "#ffffff" in config, "la surface validée doit être celle du thème"
 
 
 # =====================================================================

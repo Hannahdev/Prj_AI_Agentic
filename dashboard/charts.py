@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 # ============================================================
-# TITRE   : Graphiques du tableau de bord (Plotly, thème sombre)
+# TITRE   : Graphiques du tableau de bord (Plotly, thème clair)
 # BUT     : une fonction par forme de graphique, chacune rendant une figure
 #           Plotly prête à passer à st.plotly_chart.
 # MÉTHODE : la forme suit le travail de la donnée — courbe pour une évolution,
@@ -61,7 +61,7 @@ def couleur_de(nom: str, ordre: list[str]) -> str:
 
 def _mise_en_page(fig: go.Figure, titre: str, note: str = "",
                   hauteur: int = HAUTEUR, legende: bool = True) -> go.Figure:
-    """Applique le même habillage sombre à toutes les figures."""
+    """Applique le même habillage clair à toutes les figures."""
     sous_titre = (f"<br><span style='font-size:12px;color:{TEXTE_SECONDAIRE}'>"
                   f"{note}</span>") if note else ""
     fig.update_layout(
@@ -69,7 +69,11 @@ def _mise_en_page(fig: go.Figure, titre: str, note: str = "",
                    x=0, xanchor="left", y=0.94, yanchor="top",
                    font=dict(color=TEXTE)),
         height=hauteur,
-        margin=dict(l=10, r=95, t=110 if note else 70, b=10),
+        # Sans titre, la figure n'a pas à réserver la place d'un titre : la
+        # page porte déjà son intitulé au-dessus du graphique.
+        margin=dict(l=10, r=95,
+                    t=(110 if note else 70) if titre else (55 if note else 20),
+                    b=10),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="Inter, Segoe UI, system-ui, sans-serif", size=12,
@@ -328,13 +332,19 @@ def carte_capteurs(carte: pd.DataFrame, titre: str, note: str = ""):
                             "<extra></extra>"))
     centre = dict(lat=float(carte["latitude"].mean()),
                   lon=float(carte["longitude"].mean()))
-    # Deux villes à 9 700 km : un zoom serré ne montrerait qu'un seul groupe.
+    # Zoom déduit de l'étendue des points : serré sur le bassin de Los
+    # Angeles, large si un jour la carte portait des capteurs éloignés.
     etendue = max(carte["latitude"].max() - carte["latitude"].min(),
                   carte["longitude"].max() - carte["longitude"].min())
     zoom = 9.5 if etendue < 0.5 else 4 if etendue < 20 else 1
     fig.update_layout(
-        map=dict(style="carto-darkmatter", center=centre, zoom=zoom),
-        height=420, margin=dict(l=0, r=0, t=78, b=0),
+        # Fond clair : le même jeu de tuiles que « darkmatter », en version
+        # jour. Garder le fond noir sous une page blanche ferait de la
+        # carte un trou dans la feuille.
+        map=dict(style="carto-positron", center=centre, zoom=zoom),
+        # Sans titre, pas de bandeau vide au-dessus de la carte : la page
+        # porte déjà son intitulé.
+        height=420, margin=dict(l=0, r=0, t=78 if titre else 44, b=0),
         paper_bgcolor="rgba(0,0,0,0)",
         title=dict(text=f"<span style='font-size:15px;color:{TEXTE}'>{titre}"
                         f"</span>" + (f"<br><span style='font-size:12px;"

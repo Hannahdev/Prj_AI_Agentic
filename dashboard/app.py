@@ -32,17 +32,28 @@ import sys
 
 import streamlit as st
 
+# POURQUOI lire .env ici : lancé à la main (`streamlit run`), le tableau de bord
+# n'hérite que du shell. Les réglages facultatifs de mise en mots — fournisseur,
+# clé, modèle, délai — vivent dans .env, hors du dépôt. Sans cette lecture, la
+# page retomberait silencieusement sur ses textes modèles alors que la clé est
+# là. En conteneur, compose les passe déjà, et `load_dotenv` ne les écrase pas.
+try:
+    from dotenv import load_dotenv
+    load_dotenv()
+except ImportError:  # pragma: no cover - dépendance facultative
+    pass
+
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if RACINE not in sys.path:
     sys.path.insert(0, RACINE)
 
 from dashboard import theme as th                        # noqa: E402
 from dashboard.api_client import API_PAR_DEFAUT          # noqa: E402
-from dashboard.commun import client, montrer_erreur      # noqa: E402
+from dashboard.commun import VILLE, client, montrer_erreur  # noqa: E402
 from dashboard.vues import accueil, agents, alertes       # noqa: E402
 from dashboard.vues import fusion, qualite, simulation     # noqa: E402
 
-st.set_page_config(page_title="Air Quality Agent — Sujet 31",
+st.set_page_config(page_title="Los Angeles Air Quality",
                    page_icon="◼", layout="wide",
                    initial_sidebar_state="expanded")
 
@@ -64,8 +75,8 @@ def barre_laterale():
         f"<div style='font-size:1.15rem;font-weight:700;color:{th.TEXTE}'>"
         f"<span style='color:{th.ACCENT}'>◼</span> Air Quality Agent</div>"
         f"<div style='font-size:.78rem;color:{th.TEXTE_SECONDAIRE};"
-        f"margin-bottom:.9rem'>Sujet 31 · PM2.5 sensor fusion<br>"
-        f"Los Angeles and Morocco</div>", unsafe_allow_html=True)
+        f"margin-bottom:.9rem'>Los Angeles, California<br>"
+        f"PM2.5 · U.S. EPA scale</div>", unsafe_allow_html=True)
 
     # Page d'arrivée lisible dans l'URL : ?page=Alerts. POURQUOI : un lien vers
     # une page précise se partage, et c'est aussi ce qui permet de capturer
@@ -77,9 +88,6 @@ def barre_laterale():
     page = st.sidebar.radio("Navigation", PAGES, key="page",
                             format_func=lambda p: f"{ICONES[p]}  {p}",
                             label_visibility="collapsed")
-    st.sidebar.caption(f"**{' · '.join(PAGES_CITOYEN)}** — what the air is "
-                       f"like. **{' · '.join(PAGES_EXPERTES)}** — how the "
-                       f"system reaches that answer.")
     st.sidebar.divider()
 
     sante, err = client().sante()
@@ -103,28 +111,30 @@ def barre_laterale():
             unsafe_allow_html=True)
         st.sidebar.caption(sante.get("detail") or sante["base"])
 
-    fiches_rep, err = client().capteurs()
+    # L'API répond déjà pour Los Angeles quand aucune ville n'est nommée ; on
+    # le demande quand même ici, pour que le périmètre de l'application soit
+    # lisible dans le code du tableau de bord et non seulement côté serveur.
+    fiches_rep, err = client().capteurs(ville=VILLE)
     if err:
         montrer_erreur(err, "Sensor list")
         return sante, None, page
     fiches = fiches_rep["capteurs"]
 
     st.sidebar.divider()
-    st.sidebar.markdown("**Scope**")
-    villes = sorted({c["ville"] for c in fiches if c["ville"]})
-    st.sidebar.multiselect("Cities", villes, default=villes, key="villes")
-    # DÉCOCHÉ par défaut : un capteur exclu par la règle des 80 % n'a rien à
-    # faire dans une vue de lecture. La page Quality le documente de toute façon.
-    st.sidebar.checkbox("Show excluded sensors", value=False, key="voir_exclus",
-                        help="benguerir_um6p1 has 87 % missing hours and is "
-                             "excluded from anomalies and alerts by rule. The "
-                             "Quality page always lists it.")
-
-    st.sidebar.divider()
-    with st.sidebar.expander("Connection"):
+    # Plus de sélecteur de villes : l'application sert une ville. Ce qui reste
+    # ici est le minimum technique, et il est REPLIÉ — la barre latérale sert
+    # d'abord à naviguer et à dire si l'API répond.
+    with st.sidebar.expander("Settings"):
+        # DÉCOCHÉ par défaut : un capteur écarté par la règle des 80 % n'a rien
+        # à faire dans une vue de lecture. La page Quality le documente.
+        st.checkbox("Show sensors excluded by rule", value=False,
+                    key="voir_exclus",
+                    help="A sensor with more than 80 % missing hours is "
+                         "excluded from anomalies and alerts by rule. The "
+                         "Quality page always lists it.")
         st.text_input("API base URL", value=API_PAR_DEFAUT, key="api_url")
-    st.sidebar.caption("All timestamps are UTC. Thresholds: EPA 2024 revision "
-                       "or WHO 2021 AQG, selected per page.")
+        st.caption("All times are UTC. Levels follow the U.S. EPA AQI, "
+                   "2024 revision.")
     return sante, fiches, page
 
 

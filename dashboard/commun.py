@@ -12,10 +12,21 @@
 
 from __future__ import annotations
 
+import json
+
 import pandas as pd
 import streamlit as st
 
 from dashboard.api_client import API_PAR_DEFAUT, ClientAPI
+
+# =====================================================================
+# périmètre de l'application
+# =====================================================================
+# Une seule ville, une seule zone : l'application est l'assistant local de
+# Los Angeles. Les capteurs d'autres villes restent EN BASE et restent lisibles
+# par l'API en les nommant ; ils n'entrent simplement dans aucune page.
+VILLE = "Los Angeles"
+ZONE = "los_angeles"
 
 MENTION_NON_CALIBRE = (
     "**NOT CALIBRATED.** No reference station is co-located with this sensor, so "
@@ -95,8 +106,14 @@ def serie_en_cadre(points: list[dict], nom: str) -> pd.DataFrame:
 
 
 def capteurs_visibles(fiches: list[dict]) -> list[dict]:
-    villes = st.session_state.get("villes") or []
-    garde = [c for c in fiches if not villes or c["ville"] in villes]
+    """Les capteurs que l'application montre : ceux de Los Angeles.
+
+    POURQUOI filtrer ici alors que l'API répond déjà pour Los Angeles : c'est
+    le point de passage de toutes les pages. Un capteur d'une autre ville
+    arrivé par un appel direct, un cache ou un paramètre d'URL n'a aucun chemin
+    pour atteindre l'écran. Le périmètre tient en un seul endroit.
+    """
+    garde = [c for c in fiches if c["ville"] == VILLE]
     if not st.session_state.get("voir_exclus", True):
         garde = [c for c in garde if c["fiabilite"] != "exclu"]
     return garde
@@ -126,19 +143,66 @@ def milliers(n) -> str:
 # =====================================================================
 # cache de lecture
 # =====================================================================
-@st.cache_data(ttl=300, show_spinner=False)
-def previsions_cachees(base_url: str, zone: str, seuil: str,
-                       horizons: tuple[int, ...]):
-    """Prévisions mises en cache 5 minutes.
+# Six heures : la page d'accueil REUTILISE le dernier cycle connu pour chaque
+# zone au lieu d'en lancer un à chaque ouverture. POURQUOI : un cycle laisse
+# dix décisions dans la mémoire des agents. Si trois cycles partaient à chaque
+# affichage, le journal de la page Agents finirait rempli de passages déclenchés
+# par un simple coup d'œil, et on n'y lirait plus les vraies évaluations.
+# Le bouton « Refresh » de la page d'accueil vide ce cache à la demande.
+FRAICHEUR_RUN_S = 6 * 3600
 
-    POURQUOI : MESURÉ. /forecast relit toute la série fusionnée à chaque appel,
-    et son temps de réponse va de 0,2 s à plus de 30 s selon la charge. Sur la
-    page d'accueil — celle que le citoyen ouvre en premier — cette variabilité
-    affichait parfois un bloc « timeout » à la place de la prévision.
 
-    Le cache ne masque rien : les données de prévision ne changent qu'à l'heure,
-    et 5 minutes restent très en deçà. L'URL de l'API fait partie de la clé,
-    pour qu'un changement d'adresse ne resserve pas l'ancienne réponse.
+@st.cache_data(ttl=FRAICHEUR_RUN_S, show_spinner=False)
+def run_agents_cache(base_url: str, zone: str | None, code: str | None,
+                     referentiel: str = "epa"):
+    """Dernier cycle connu du graphe LangGraph pour une zone, EN LECTURE SEULE.
+
+    Renvoie (resultat, erreur, heure de lecture). Le premier appel lance un
+    cycle ; pendant six heures, tous les suivants relisent le même résultat.
+
+    POURQUOI passer par les agents et non par un calcul local : le niveau, les
+    conseils et la mention de non-calibration sont décidés par
+    `src/tools/recommandation.py`, appelé par l'agent Recommandeur-Citoyen. Le
+    tableau de bord ne doit pas en tenir une deuxième version, qui finirait par
+    diverger du contrat vérifié côté API.
+
+    POURQUOI `publier: False` : la vue citoyen LIT l'état du système. Elle ne
+    doit écrire aucune alerte en base simplement parce qu'une page a été
+    ouverte. Le bouton d'écriture reste sur la page Agents.
+
+    POURQUOI ne pas relire le journal stocké plutôt que relancer un cycle :
+    VÉRIFIÉ. La ligne du Recommandeur dans `decisions_agents` ne garde que le
+    niveau, le message français, `non_calibre` et le type d'alerte — ni indice
+    AQI, ni liste de conseils, ni valeurs de prévision. Le journal ne suffit
+    donc pas à peindre la carte ; c'est le cycle mis en cache qui tient ce rôle.
     """
-    return ClientAPI(base_url).previsions(zone=zone, seuil=seuil,
-                                          horizons=list(horizons))
+    corps = {"publier": False, "referentiel": referentiel}
+    if zone:
+        corps["zone"] = zone
+    if code:
+        corps["code_capteur"] = code
+    resultat, err = ClientAPI(base_url).lancer_agents(corps)
+    return resultat, err, pd.Timestamp.utcnow()
+
+
+@st.cache_data(ttl=FRAICHEUR_RUN_S, show_spinner=False)
+def mise_en_mots_cache(faits_json: str):
+    """Mise en mots de la carte, gardée aussi longtemps que le cycle d'agents.
+
+    Renvoie (resultat | None, raison), exactement comme `formulation.formuler`.
+
+    POURQUOI un cache ici : les faits ne changent que lorsque le cycle change.
+    Sans cache, le moindre clic — cocher une case, ouvrir un dépliant —
+    relancerait un appel au modèle. MESURÉ sur une connexion partagée : un
+    appel trivial prend 19 à 25 secondes. La page deviendrait lente à chaque
+    geste, et le quota partirait en reformulations identiques.
+
+    POURQUOI la clé est une chaîne JSON : Streamlit exige des arguments
+    hachables, et un dictionnaire ne l'est pas. Le JSON trié rend deux séries
+    de faits identiques strictement interchangeables.
+
+    Le bouton « Refresh now » vide ce cache en même temps que celui des
+    agents : un nouveau cycle mérite une nouvelle phrase.
+    """
+    from dashboard import formulation
+    return formulation.formuler(json.loads(faits_json))

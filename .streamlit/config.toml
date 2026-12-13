@@ -1,13 +1,13 @@
-# Thème SOMBRE imposé : la palette des graphiques a été validée par le script
-# validate_palette.js contre cette surface exacte (#0f1b2d), en mode dark.
+# Thème CLAIR imposé : la palette des graphiques a été validée par le script
+# validate_palette.js contre cette surface exacte (#ffffff), en mode light.
 # Laisser le thème suivre le système changerait la surface sans revalider les
-# contrastes, et quatre teintes passeraient sous 3:1.
+# contrastes, et plusieurs teintes passeraient sous 3:1.
 [theme]
-base = "dark"
-backgroundColor = "#0b1320"
-secondaryBackgroundColor = "#0f1b2d"
-textColor = "#e6edf6"
-primaryColor = "#10a89a"
+base = "light"
+backgroundColor = "#faf8f5"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#1c1a17"
+primaryColor = "#0d9488"
 
 [server]
 headless = true
@@ -15,6 +15,11 @@ headless = true
 # pas à être joignable depuis le réseau. Sans cette ligne, Streamlit annonce une
 # « External URL » ouverte à tout le réseau local.
 address = "127.0.0.1"
+
+[client]
+# « viewer » retire le bouton Deploy et le menu de développement : cette page
+# est lue par un citoyen, pas par la personne qui déploie l'application.
+toolbarMode = "viewer"
 
 [browser]
 gatherUsageStats = false
