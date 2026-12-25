@@ -47,6 +47,7 @@ RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if RACINE not in sys.path:
     sys.path.insert(0, RACINE)
 
+from dashboard import formulation                        # noqa: E402
 from dashboard import theme as th                        # noqa: E402
 from dashboard.api_client import API_PAR_DEFAUT          # noqa: E402
 from dashboard.commun import VILLE, client, montrer_erreur  # noqa: E402
@@ -143,6 +144,7 @@ def barre_laterale():
 # =====================================================================
 def main():
     th.appliquer()
+    formulation.prechauffer()
     sante, fiches, page = barre_laterale()
 
     if sante is None or fiches is None:

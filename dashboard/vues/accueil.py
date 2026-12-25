@@ -267,7 +267,7 @@ def afficher(sante: dict, fiches: list[dict]):
                     f"Last {age.lower()}" if age else "No recent measurement",
                     "Stored readings, not live air"])
 
-    th.titre_bande("Right now")
+    th.titre_bande("Latest reading")
     gauche, droite = st.columns([1.55, 1], gap="large")
     with gauche:
         if lecture["carte"]:
@@ -389,15 +389,16 @@ def _stations(lecture: dict):
                                   fiche)
         couleur = (th.ETAT["good"] if fiche["fiabilite"] == "fiable"
                    else th.ETAT["warning"])
-        etat = ("reporting normally" if fiche["fiabilite"] == "fiable"
+        etat = ("good coverage" if fiche["fiabilite"] == "fiable"
                 else "patchy coverage")
         lignes.append((couleur, fiche.get("nom") or fiche["code"],
                        silencieux.replace("Measured ", "").replace(
                            "; nothing since", ""), etat))
     if lecture.get("reference"):
-        bas = ("Each one is checked, hour by hour, against the EPA reference "
-               "monitor standing a few metres away on N. Main Street — that "
-               "is what makes the level above official.")
+        # Distances MESURÉES sur les coordonnées : 9 m, 262 m et 1 182 m.
+        bas = ("All three are compared with the EPA reference monitor on "
+               "N. Main Street. The closest stands right beside it, the "
+               "farthest about 1.2 km away.")
     else:
         # Sans étalon, la page ne peut plus prétendre à un niveau officiel.
         bas = ("No reference monitor is reporting, so today's readings carry "
@@ -597,7 +598,8 @@ def _en_clair(r) -> tuple[str, str]:
             + " This sensor is not calibrated, so this is something to look "
               "into, not a health warning."))
     if r.type == "pic_prevu":
-        heures = f" about {int(r.horizon_h)} hours later" if pd.notna(
+        heures = (f" about {int(r.horizon_h)} hour"
+                  f"{'s' if int(r.horizon_h) != 1 else ''} later") if pd.notna(
             r.horizon_h) else ""
         return ("Short rise expected", (
             f"A brief rise in fine dust was expected in {lieu}{heures}"

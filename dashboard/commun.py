@@ -185,17 +185,42 @@ def run_agents_cache(base_url: str, zone: str | None, code: str | None,
     return resultat, err, pd.Timestamp.utcnow()
 
 
+# Un échec du modèle (surcharge, réseau, délai) est passager : le garder six
+# heures priverait la page de Gemini longtemps après son retour. Ne pas le
+# garder du tout ferait attendre jusqu'à 5 s à chaque clic. D'où dix minutes.
+REPRISE_ECHEC_S = 10 * 60
+
+
+class _MiseEnMotsRefusee(Exception):
+    """Aucun texte retenu. Une exception n'est jamais mise en cache."""
+
+
 @st.cache_data(ttl=FRAICHEUR_RUN_S, show_spinner=False)
+def _mise_en_mots_reussie(faits_json: str):
+    from dashboard import formulation
+    resultat, raison = formulation.formuler(json.loads(faits_json))
+    if resultat is None:
+        raise _MiseEnMotsRefusee(raison)
+    return resultat, raison
+
+
+@st.cache_data(ttl=REPRISE_ECHEC_S, show_spinner=False)
+def _mise_en_mots_recente(faits_json: str):
+    try:
+        return _mise_en_mots_reussie(faits_json)
+    except _MiseEnMotsRefusee as e:
+        return None, str(e)
+
+
 def mise_en_mots_cache(faits_json: str):
-    """Mise en mots de la carte, gardée aussi longtemps que le cycle d'agents.
+    """Mise en mots de la carte : six heures si réussie, dix minutes sinon.
 
     Renvoie (resultat | None, raison), exactement comme `formulation.formuler`.
 
     POURQUOI un cache ici : les faits ne changent que lorsque le cycle change.
     Sans cache, le moindre clic — cocher une case, ouvrir un dépliant —
-    relancerait un appel au modèle. MESURÉ sur une connexion partagée : un
-    appel trivial prend 19 à 25 secondes. La page deviendrait lente à chaque
-    geste, et le quota partirait en reformulations identiques.
+    relancerait un appel au modèle, ralentirait la page et userait le quota
+    en reformulations identiques.
 
     POURQUOI la clé est une chaîne JSON : Streamlit exige des arguments
     hachables, et un dictionnaire ne l'est pas. Le JSON trié rend deux séries
@@ -204,5 +229,12 @@ def mise_en_mots_cache(faits_json: str):
     Le bouton « Refresh now » vide ce cache en même temps que celui des
     agents : un nouveau cycle mérite une nouvelle phrase.
     """
-    from dashboard import formulation
-    return formulation.formuler(json.loads(faits_json))
+    return _mise_en_mots_recente(faits_json)
+
+
+def _vider_mise_en_mots():
+    _mise_en_mots_recente.clear()
+    _mise_en_mots_reussie.clear()
+
+
+mise_en_mots_cache.clear = _vider_mise_en_mots

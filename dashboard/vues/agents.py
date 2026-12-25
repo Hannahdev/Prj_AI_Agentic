@@ -44,7 +44,7 @@ digraph G {{
   pre   [label="Peak forecaster\\n1 to 3 hours ahead"];
   rec   [label="Citizen advisor\\nwrites the bulletin"];
   panne [label="Outage\\nalert" fillcolor="{th.ETAT['critical']}" fontcolor="#ffffff"];
-  fin   [label="Close" fillcolor="{th.ETAT['good']}" fontcolor="#06231f"];
+  fin   [label="Close" fillcolor="{th.ETAT['good']}" fontcolor="#ffffff"];
   end   [label="END" shape=circle fillcolor="{th.SURFACE_HAUTE}"];
 
   start -> sup;

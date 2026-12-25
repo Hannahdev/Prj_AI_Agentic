@@ -17,9 +17,8 @@
 # Variables d'environnement (aucune valeur en dur, aucun secret versionné) :
 #   LLM_MESSAGE_PROVIDER = gemini | template   (défaut : template)
 #   GEMINI_API_KEY       = la clé ; absente, le fournisseur retombe à template
-#   GEMINI_MODEL         = défaut gemini-3.8-flash
-#   GEMINI_TIMEOUT_S     = défaut 60 secondes ; l'API refuse en dessous
-#                          de 10, toute valeur plus courte est relevée
+#   GEMINI_MODEL         = défaut gemini-3.5-flash-lite
+#   GEMINI_TIMEOUT_S     = attente maximale de la page, 5 secondes au plus
 #
 # Ce module est le pendant anglais de `reformuler_message()` de
 # `src/tools/recommandation.py`, qui tient la même discipline pour Ollama côté
@@ -30,24 +29,20 @@
 
 from __future__ import annotations
 
+import functools
 import json
 import os
+import queue
 import re
+import threading
 
-MODELE_DEFAUT = "gemini-3.8-flash"
-DELAI_DEFAUT = 60.0
-# Deux bornes, toutes deux MESURÉES :
-#   - l'API refuse par 400 INVALID_ARGUMENT tout délai sous dix secondes
-#     (« Manually set deadline 8s is too short ») ;
-#   - un appel trivial a pris 19 s puis 25 s depuis une connexion partagée, un
-#     délai de 15 s puis de 30 s a échoué en 504 DEADLINE_EXCEEDED, et la vraie
-#     mise en mots d'une carte a abouti en 32,6 s.
-# Un délai trop court ne rend donc pas la page plus rapide : il fait échouer
-# l'appel, et le repli passe pour une panne du modèle. D'où 30 s par défaut, et
-# toute valeur trop courte relevée au lieu d'être transmise telle quelle.
-# Ce délai ne retarde PAS l'affichage à chaque clic : la mise en mots est
-# gardée en cache aussi longtemps que le cycle d'agents (voir commun.py).
-DELAI_MINIMUM = 10.0
+MODELE_DEFAUT = "gemini-3.5-flash-lite"
+# Attente maximale de la PAGE. Au-delà, le texte du moteur s'affiche.
+# GEMINI_TIMEOUT_S peut la raccourcir, jamais l'allonger.
+DELAI_MAX = 5.0
+# L'API refuse (400) tout délai serveur sous dix secondes. Les cinq secondes
+# sont donc tenues ICI, par un fil séparé, et non demandées au serveur.
+DELAI_SERVEUR_MS = 10_000
 # Longueurs maximales : une carte citoyen se lit d'un coup d'œil.
 MAX_TITRE = 70
 MAX_GESTE = 150
@@ -66,7 +61,11 @@ INTERDITS_SANS_PREVISION = ("forecast", "next hour", "later today", "tonight")
 # dit « Measured 6 days ago; nothing since » : une phrase au présent immédiat
 # la contredirait, et c'est exactement ce qu'on ne veut pas publier.
 INTERDITS_SI_ANCIEN = ("right now", "currently", "live", "at this moment",
-                       "as we speak", "this minute")
+                       "as we speak", "this minute", "today",
+                       "this morning", "this afternoon", "tonight")
+
+PRESENT = re.compile(r"\b(is|are|has|have|remains?|stays?|looks?|feels?)\b"
+                     r"|\b(air|it|angeles|quality|there)['’]s\b", re.IGNORECASE)
 
 # Les six catégories de l'AQI. Le modèle ne peut pas en nommer une autre que
 # celle que le moteur a calculée : ce serait requalifier l'air.
@@ -81,8 +80,8 @@ CONSIGNE = (
     "2. Never write any digit.\n"
     "3. Keep the same meaning and the same number of action lines.\n"
     "4. Never name an air quality category other than the one given.\n"
-    "5. If the reading is old, never write that it describes the air right "
-    "now.\n"
+    "5. If the stale notice says 'ago', the headline must have no verb or be "
+    "in the past tense, and must not say today or now.\n"
     "6. If the data is marked not calibrated, never state an air quality "
     "level, never give health or medical advice, and never mention a "
     "forecast.\n"
@@ -110,16 +109,59 @@ def modele() -> str:
 
 def _delai() -> float:
     try:
-        demande = float(os.environ.get("GEMINI_TIMEOUT_S") or DELAI_DEFAUT)
+        demande = float(os.environ.get("GEMINI_TIMEOUT_S") or DELAI_MAX)
     except ValueError:
-        demande = DELAI_DEFAUT
-    return max(DELAI_MINIMUM, demande)
+        return DELAI_MAX
+    return min(demande, DELAI_MAX) if demande > 0 else DELAI_MAX
 
 
+def _avec_limite(fonction, secondes: float):
+    """Exécute `fonction`, mais n'attend jamais plus de `secondes`.
+
+    POURQUOI un fil « daemon » : passé le délai, la page doit s'afficher tout
+    de suite. Le fil se termine seul, et sa réponse tardive est ignorée.
+    """
+    boite = queue.Queue(maxsize=1)
+
+    def travail():
+        try:
+            boite.put((fonction(), None))
+        except Exception as e:
+            boite.put((None, e))
+
+    threading.Thread(target=travail, daemon=True).start()
+    try:
+        resultat, erreur = boite.get(timeout=secondes)
+    except queue.Empty:
+        raise TimeoutError(f"no answer within {secondes:g} s") from None
+    if erreur is not None:
+        raise erreur
+    return resultat
+
+
+@functools.lru_cache(maxsize=1)
 def _client():  # pragma: no cover - remplacé par un faux dans les tests
     """Client officiel google-genai. Importé ici : la dépendance est optionnelle."""
     from google import genai
     return genai.Client(api_key=os.environ["GEMINI_API_KEY"])
+
+
+def prechauffer():
+    """Charge le SDK en arrière-plan, sans retarder la page.
+
+    POURQUOI : MESURÉ, le premier import prend 2,9 s dans le conteneur, soit
+    plus de la moitié des cinq secondes accordées au premier appel.
+    """
+    if fournisseur() != "gemini" or _client.cache_info().currsize:
+        return
+
+    def charger():
+        try:
+            _client()
+        except Exception:
+            pass            # l'appel réel dira pourquoi, et la page se replie
+
+    threading.Thread(target=charger, daemon=True).start()
 
 
 # =====================================================================
@@ -136,12 +178,6 @@ def formuler(faits: dict, client=None):
         return None, "Provider set to template: built-in wording kept."
 
     gestes = list(faits.get("gestes") or [])
-    try:
-        cli = client or _client()
-    except Exception as e:                      # SDK absent, clé invalide…
-        return None, (f"Gemini client unavailable ({type(e).__name__}): "
-                      f"built-in wording kept.")
-
     invite = CONSIGNE + "\nFacts:\n" + json.dumps(
         {"zone": faits.get("zone"),
          "is_calibrated": bool(faits.get("calibre")),
@@ -154,13 +190,18 @@ def formuler(faits: dict, client=None):
          "headline": faits.get("titre"),
          "actions": gestes}, ensure_ascii=False)
 
-    try:
-        reponse = cli.models.generate_content(
+    def appel():
+        # Le client est créé ici : l'import du SDK compte dans le délai.
+        cli = client or _client()
+        return cli.models.generate_content(
             model=modele(), contents=invite,
             config={"temperature": 0.2,
-                    "http_options": {"timeout": int(_delai() * 1000)}})
+                    "http_options": {"timeout": DELAI_SERVEUR_MS}})
+
+    try:
+        reponse = _avec_limite(appel, _delai())
         brut = (getattr(reponse, "text", "") or "").strip()
-    except Exception as e:
+    except Exception as e:                  # SDK absent, clé, réseau, délai…
         return None, f"Gemini call failed ({type(e).__name__}): built-in wording kept."
 
     propose = _lire_json(brut)
@@ -244,4 +285,12 @@ def _refuser(titre: str, actions: list[str], gestes: list[str],
             if mot in bas:
                 return (f"Gemini presented a stored reading as live air "
                         f"(« {mot} »): built-in wording kept.")
+        # CAS RÉEL : « Los Angeles has clean air » pour une mesure vieille de
+        # 19 jours. Le titre décrit la mesure : passé, ou phrase sans verbe.
+        # Les gestes, eux, restent des conseils et gardent leur présent.
+        present = PRESENT.search(titre)
+        if present:
+            return (f"Gemini presented a stored reading as live air "
+                    f"(« {present.group(0)} » in the headline): built-in "
+                    f"wording kept.")
     return ""

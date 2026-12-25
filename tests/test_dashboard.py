@@ -766,11 +766,11 @@ def test_formulation_gemini_reformule_et_passe_les_faits(monkeypatch):
 
     _activer_gemini(monkeypatch)
     faux = _FauxClient(json.dumps({
-        "headline": "Clean air out there today",
+        "headline": "Clean air out there",
         "actions": ["Head outside, nothing to plan around.",
                     "Open the windows whenever you like."]}))
     propose, raison = formulation.formuler(FAITS_CALIBRE, client=faux)
-    assert propose["titre"] == "Clean air out there today"
+    assert propose["titre"] == "Clean air out there"
     assert len(propose["gestes"]) == 2
     assert "gemini-3.8-flash" in raison
     envoi = faux.models.appels[0]
@@ -858,10 +858,10 @@ def test_formulation_accepte_le_json_en_cloture_markdown(monkeypatch):
 
     _activer_gemini(monkeypatch)
     faux = _FauxClient("```json\n" + json.dumps({
-        "headline": "Clean air today",
+        "headline": "Clean air in the city",
         "actions": ["Go out as usual.", "Open the windows."]}) + "\n```")
     propose, _ = formulation.formuler(FAITS_CALIBRE, client=faux)
-    assert propose["titre"] == "Clean air today"
+    assert propose["titre"] == "Clean air in the city"
 
 
 # =====================================================================
@@ -876,7 +876,7 @@ def test_aucune_page_ne_montre_une_autre_ville(pages):
     capteur d'une autre ville réapparaîtrait à l'écran sans que personne le
     voie. Les données, elles, restent en base : c'est l'affichage qui est borné.
     """
-    etrangers = ("marrakech", "benguerir", "morocco", "maroc")
+    etrangers = ("marrakech", "benguerir", "morocc", "maroc")
     for nom, at in pages.items():
         morceaux = ([m.value for m in at.markdown]
                     + [c.value for c in at.caption]
@@ -921,24 +921,101 @@ def test_la_station_de_reference_nest_pas_listee_comme_une_mesure():
     assert zone["reference"]["code"] == "pm25_ref"
 
 
-def test_formulation_ne_descend_jamais_sous_le_delai_accepte(monkeypatch):
-    """Un délai trop court ne rend pas la page rapide : il casse l'appel.
-
-    VÉRIFIÉ contre l'API réelle : un délai de 8 s est refusé d'emblée
-    (400 INVALID_ARGUMENT, « Manually set deadline 8s is too short »), et un
-    délai de 15 s a expiré en 504 DEADLINE_EXCEEDED sur une connexion
-    partagée, alors que le même appel aboutissait en 19 à 25 s. Une valeur
-    trop basse ferait donc passer un réseau lent pour une panne du modèle.
-    """
+def test_formulation_ne_bloque_jamais_la_page_plus_de_cinq_secondes(
+        monkeypatch):
+    """Le réglage peut raccourcir l'attente, jamais dépasser cinq secondes."""
     from dashboard import formulation as f
 
-    monkeypatch.setenv("GEMINI_TIMEOUT_S", "3")
-    assert f._delai() == f.DELAI_MINIMUM
-    monkeypatch.setenv("GEMINI_TIMEOUT_S", "pas un nombre")
-    assert f._delai() == f.DELAI_DEFAUT
-    monkeypatch.setenv("GEMINI_TIMEOUT_S", "45")
-    assert f._delai() == 45.0
-    assert f.DELAI_DEFAUT >= f.DELAI_MINIMUM >= 10.0
+    for valeur, attendu in (("60", 5.0), ("2", 2.0), ("0", 5.0),
+                            ("pas un nombre", 5.0)):
+        monkeypatch.setenv("GEMINI_TIMEOUT_S", valeur)
+        assert f._delai() == attendu, valeur
+    # L'API refuse un délai serveur sous dix secondes : on ne le lui envoie pas.
+    assert f.DELAI_SERVEUR_MS >= 10_000
+
+
+def test_formulation_rend_la_main_si_le_modele_ne_repond_pas(monkeypatch):
+    """Un modèle muet : la page repart à l'heure avec le texte du moteur."""
+    import threading
+    import time
+    from types import SimpleNamespace
+    from dashboard import formulation as f
+
+    _activer_gemini(monkeypatch)
+    monkeypatch.setenv("GEMINI_TIMEOUT_S", "0.2")
+    fin = threading.Event()
+    muet = SimpleNamespace(models=SimpleNamespace(
+        generate_content=lambda **k: fin.wait(30)))
+    debut = time.monotonic()
+    try:
+        propose, raison = f.formuler(FAITS_CALIBRE, client=muet)
+        assert time.monotonic() - debut < 3
+    finally:
+        fin.set()
+    assert propose is None and "TimeoutError" in raison
+
+
+def test_formulation_refuse_today_sur_une_mesure_ancienne(monkeypatch):
+    """CAS RÉEL : « unhealthy today » pour une mesure vieille de 19 jours."""
+    from dashboard import formulation as f
+
+    _activer_gemini(monkeypatch)
+    propose, raison = f.formuler(FAITS_CALIBRE, client=_FauxClient(json.dumps(
+        {"headline": "The air is clean today",
+         "actions": ["Go out as usual.", "Open the windows."]})))
+    assert propose is None and "today" in raison
+
+
+def test_formulation_refuse_un_titre_au_present_sur_une_mesure_ancienne(
+        monkeypatch):
+    """CAS RÉEL : « Los Angeles has clean air », mesuré 19 jours plus tôt."""
+    from dashboard import formulation as f
+
+    _activer_gemini(monkeypatch)
+    gestes = ["Outdoor activities are fine.", "Open the windows."]
+    for titre, accepte in (("Los Angeles has clean air", False),
+                           ("The air is clean", False),
+                           ("The city’s air was clean", True),
+                           ("Clean air in Los Angeles", True)):
+        propose, raison = f.formuler(FAITS_CALIBRE, client=_FauxClient(
+            json.dumps({"headline": titre, "actions": gestes})))
+        assert bool(propose) is accepte, (titre, raison)
+
+
+def test_alertes_entierement_en_anglais(pages):
+    """Ni message, ni conseil, ni niveau en français sur la page Alerts."""
+    from dashboard.vues import alertes
+    from src.tools.alertes import _recommandation_par_defaut
+
+    at = pages["Alerts"]
+    import re
+    # Feuille de style et balises ôtées : on juge le texte affiché, pas le CSS.
+    affiche = [re.sub(r"<[^>]+>", " ", m.value) for m in at.markdown
+               if "<style>" not in m.value]
+    textes = " ".join(affiche + [c.value for c in at.caption]
+                      + [d.value.to_string() for d in at.dataframe]
+                      + [str(o) for m in at.multiselect for o in m.options])
+    assert "Advice at the time" in textes and "Watch" in textes
+    for mot in ("seuil", "dépassé", "prévu", "extérieur", "vigilance",
+                "alerte", "sanitaire", "los_angeles", "French only"):
+        assert mot not in textes, mot
+    for type_ in ("sanitaire", "pic_prevu", "panne_capteur", "anomalie_locale"):
+        for niveau in ("info", "vigilance", "alerte"):
+            for non_calibree in (True, False):
+                assert (_recommandation_par_defaut(type_, niveau, non_calibree)
+                        in alertes.CONSEIL_ALERTE_EN)
+
+
+def test_aucune_cle_en_dur_dans_les_scripts():
+    """CAS RÉEL : une clé OpenAQ a été publiée dans trois scripts."""
+    import pathlib
+    import re
+
+    motif = re.compile(r"""(?i)api_?key\s*=\s*["'][A-Za-z0-9_\-.]{20,}["']""")
+    racine = pathlib.Path(RACINE)
+    fautifs = [str(f.relative_to(racine)) for f in racine.rglob("*.py")
+               if motif.search(f.read_text(encoding="utf-8", errors="replace"))]
+    assert fautifs == []
 
 
 def test_mise_en_mots_gardee_aussi_longtemps_que_le_cycle():
@@ -960,6 +1037,28 @@ def test_mise_en_mots_gardee_aussi_longtemps_que_le_cycle():
     assert "mise_en_mots_cache.clear()" in bouton
     # La vue ne doit pas court-circuiter le cache en appelant formuler() direct.
     assert "formulation.formuler(" not in source
+
+
+def test_un_echec_du_modele_nest_pas_garde_six_heures(monkeypatch):
+    """Une panne passagère ne doit pas priver la page du modèle six heures."""
+    from dashboard import commun, formulation
+
+    reponses = [(None, "panne"), ({"titre": "ok", "gestes": []}, "fait")]
+    appels = []
+    monkeypatch.setattr(formulation, "formuler",
+                        lambda f: (appels.append(f), reponses[len(appels) - 1])[1])
+    commun.mise_en_mots_cache.clear()
+    try:
+        assert commun.mise_en_mots_cache("{}") == (None, "panne")
+        assert commun.mise_en_mots_cache("{}")[0] is None
+        assert len(appels) == 1, "un échec récent ne relance pas l'appel"
+        commun._mise_en_mots_recente.clear()      # les dix minutes sont passées
+        assert commun.mise_en_mots_cache("{}")[0]["titre"] == "ok"
+        commun._mise_en_mots_recente.clear()
+        assert commun.mise_en_mots_cache("{}")[0]["titre"] == "ok"
+        assert len(appels) == 2, "un succès, lui, est gardé"
+    finally:
+        commun.mise_en_mots_cache.clear()
 
 
 def test_le_perimetre_est_ecrit_une_seule_fois():

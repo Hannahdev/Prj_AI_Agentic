@@ -70,7 +70,7 @@ def _fiabilite(fiches: list[dict]):
 
     st.markdown("##### What the reference monitor changes")
     st.markdown(
-        "- Every Los Angeles station sits within about 1 km of the AirNow "
+        "- Every Los Angeles station sits within about 1.2 km of the AirNow "
         "reference monitor, so its readings are **confirmed**: anomalies use "
         "the absolute 35 µg/m³ threshold, and a health alert is allowed.\n"
         "- Without a co-located reference, a sensor can only be compared with "
@@ -122,7 +122,6 @@ def _previsions():
     st.caption("Persistence means repeating the last known value. A model that "
                "does not beat it is not used — that is the rule the project "
                "applies, and it is reported here even when it is unflattering.")
-    st.caption("No forecast exists outside the calibrated Los Angeles zone: "
-               "**not available for the Moroccan sensors**, because the models "
-               "were never trained there.")
+    st.caption("The models were trained on the calibrated Los Angeles zone "
+               "only, so forecasts exist for this zone and nowhere else.")
     table_sous_graphique(q, "Show the scoring table")

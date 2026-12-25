@@ -25,6 +25,34 @@ from dashboard.commun import (ZONE, client, graphique, montrer_erreur,
                               table_sous_graphique)
 
 NIVEAUX = ["info", "vigilance", "alerte"]
+# Les codes restent ceux de la base ; seul l'affichage est traduit.
+NIVEAU_EN = {"info": "Info", "vigilance": "Watch", "alerte": "Alert"}
+
+# Conseils enregistrés avec les alertes (src/tools/alertes.py et superviseur).
+# Un test vérifie que chaque conseil par défaut du moteur figure ici.
+CONSEIL_ALERTE_EN = {
+    "Limiter les activités en extérieur, surtout pour les personnes sensibles.":
+        "Limit outdoor activities, especially if you are sensitive to air "
+        "pollution.",
+    "Situation à surveiller ; les personnes sensibles peuvent réduire les "
+    "efforts en extérieur.":
+        "Keep an eye on the situation; sensitive people can cut back on "
+        "outdoor effort.",
+    "Pic annoncé par le modèle de prévision : éviter les efforts intenses en "
+    "extérieur.":
+        "Peak announced by the forecast model: avoid hard outdoor effort.",
+    "Vérifier le capteur : silence prolongé ou mesures invraisemblables.":
+        "Check the sensor: long silence or implausible readings.",
+    "Vérifier le capteur : alimentation, connexion, ou arrêt définitif de la "
+    "station.":
+        "Check the sensor: power, connection, or a station shut down for good.",
+    "Épisode probable de poussière ou de pollution locale. Faute de station "
+    "de référence, la valeur ne peut pas être confirmée : à recouper avant "
+    "toute consigne sanitaire.":
+        "Probably local dust or pollution. With no reference monitor, the "
+        "value cannot be confirmed: cross-check it before giving any health "
+        "advice.",
+}
 
 
 def afficher():
@@ -33,6 +61,7 @@ def afficher():
 
     c1, c2 = st.columns([1.4, 1])
     niveaux = c1.multiselect("Levels", NIVEAUX, default=NIVEAUX,
+                             format_func=lambda n: NIVEAU_EN.get(n, n),
                              key="alertes_niveaux")
     limite = c2.slider("Rows read from the API", 20, 500, 200, step=20,
                        key="alertes_limite")
@@ -73,7 +102,7 @@ def afficher():
         comptes, "Stored alerts by type",
         "Health alerts exist only on data confirmed by a reference monitor. "
         "A local anomaly carries no health advice and is capped at the "
-        "vigilance level."),
+        "Watch level."),
         cle="alertes_types")
 
     onglets = st.tabs(["Health alerts", "Local anomalies",
@@ -100,6 +129,42 @@ def afficher():
         _liste(a[a["type"].isin(["pic_prevu", "panne_capteur"])])
 
 
+def _lieu(r) -> str:
+    return r.capteur or r.ville or (r.zone or "").replace("_", " ").title()
+
+
+def _message_en(r) -> str:
+    """Phrase anglaise d'une alerte, écrite depuis ses champs structurés.
+
+    POURQUOI ne pas traduire le message stocké : il est en français et porte
+    déjà ses chiffres. Le relire serait fragile ; les champs disent la même
+    chose. Un conseil inconnu n'est pas inventé : on signale qu'il existe.
+    """
+    def nombre(v):
+        return f"{v:.1f} µg/m³" if pd.notna(v) else "an unrecorded value"
+
+    if r.type == "sanitaire":
+        texte = (f"PM2.5 reached {nombre(r.valeur)}, above the "
+                 f"{nombre(r.seuil)} health threshold.")
+    elif r.type == "pic_prevu":
+        h = int(r.horizon_h) if pd.notna(r.horizon_h) else None
+        quand = f" {h} hour{'s' if h != 1 else ''} ahead" if h else ""
+        texte = (f"PM2.5 was forecast to peak at {nombre(r.valeur)}{quand} "
+                 f"(peak threshold {nombre(r.seuil)}).")
+    elif r.type == "anomalie_locale":
+        texte = (f"Unusual for this site: {nombre(r.valeur)}, against "
+                 f"{nombre(r.seuil)} for its busiest hours (p99).")
+    elif r.type == "panne_capteur":
+        texte = "No usable measurement was received."
+    else:
+        texte = "Something was flagged here."
+    if r.recommandation:
+        conseil = CONSEIL_ALERTE_EN.get(r.recommandation.strip())
+        texte += (f" Advice at the time: {conseil}" if conseil else
+                  " The advice recorded with it is available in French only.")
+    return texte
+
+
 def _liste(d: pd.DataFrame):
     """Liste d'alertes en lignes lisibles, sans JSON ni colonne technique."""
     if d.empty:
@@ -116,30 +181,25 @@ def _liste(d: pd.DataFrame):
         else:
             couleur = ch.COULEUR_NIVEAU.get(r.niveau, th.TEXTE_SECONDAIRE)
             icone = ch.ICONE_NIVEAU.get(r.niveau, "•")
-        lieu = r.capteur or r.zone or r.ville or ""
-        # pd.notna et non « is not None » : pandas convertit un null JSON en NaN
-        # dans une colonne numérique, et NaN n'est pas None.
-        chiffres = []
-        if pd.notna(r.valeur):
-            chiffres.append(f"{r.valeur:.1f} µg/m³")
-        if pd.notna(r.seuil):
-            chiffres.append(f"threshold {r.seuil:.1f}")
-        if pd.notna(r.horizon_h):
-            chiffres.append(f"+{int(r.horizon_h)} h")
-        entete = (f"{r.ts_emission:%d %b %Y %H:%M} · "
-                  f"{ch.LIBELLE_TYPE.get(r.type, r.type)} · {r.niveau}"
-                  + (f" · {lieu}" if lieu else "")
-                  + (" · " + " · ".join(chiffres) if chiffres else ""))
-        message = r.message or ""
-        if r.recommandation:
-            message += f"  —  {r.recommandation}"
+        lieu = _lieu(r)
+        entete = (f"{r.ts_emission:%d %b %Y %H:%M} UTC · "
+                  f"{ch.LIBELLE_TYPE.get(r.type, r.type)} · "
+                  f"{NIVEAU_EN.get(r.niveau, r.niveau)}"
+                  + (f" · {lieu}" if lieu else ""))
+        message = _message_en(r)
         if r.donnees_non_calibrees:
             message = "[uncalibrated data, no health advice] " + message
         th.ligne_alerte(icone, couleur, entete, message)
 
     if len(d) > 30:
         st.caption(f"Showing the 30 most recent of {len(d)}.")
+    table = d.assign(type=d["type"].map(ch.LIBELLE_TYPE).fillna(d["type"]),
+                     niveau=d["niveau"].map(NIVEAU_EN).fillna(d["niveau"]))
     table_sous_graphique(
-        d[["ts_emission", "type", "niveau", "capteur", "ville", "valeur",
-           "seuil", "donnees_non_calibrees"]],
+        table[["ts_emission", "type", "niveau", "capteur", "ville", "valeur",
+               "seuil", "donnees_non_calibrees"]].rename(columns={
+                   "ts_emission": "Issued (UTC)", "type": "Type",
+                   "niveau": "Level", "capteur": "Sensor", "ville": "City",
+                   "valeur": "Value (µg/m³)", "seuil": "Threshold (µg/m³)",
+                   "donnees_non_calibrees": "Uncalibrated"}),
         "Show these alerts as a table")

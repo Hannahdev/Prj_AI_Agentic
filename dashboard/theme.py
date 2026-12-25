@@ -172,7 +172,7 @@ CSS = f"""
   .stApp {{ background: {FOND}; }}
   section[data-testid="stSidebar"] {{
       background: {SURFACE_HAUTE}; border-right: 1px solid {BORDURE}; }}
-  .block-container {{ padding-top: 2.4rem; max-width: 1480px; }}
+  .block-container {{ padding-top: 4.2rem; max-width: 1480px; }}
   h1, h2, h3, h4 {{ font-family: {SERIF}; letter-spacing: -.01em;
       color: {TEXTE}; font-weight: 600; }}
 

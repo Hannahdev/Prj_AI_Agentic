@@ -13,8 +13,9 @@ un seul endroit. Aucun `import src.tools` ici, aucune requête SQL.
 ## Langue
 
 **L'interface est en anglais**, comme demandé. Tout le reste du projet reste en
-français : commentaires, docstrings, documentation, et les bulletins citoyens
-eux-mêmes, qui viennent de la base et s'affichent tels quels.
+français : commentaires, docstrings, documentation, et le journal des agents, qui
+vient de la base et s'affiche tel quel dans *Agents*. La page *Alerts*, elle,
+écrit ses phrases en anglais depuis les champs structurés de chaque alerte.
 
 ## Périmètre : Los Angeles, et rien d'autre
 
@@ -172,13 +173,19 @@ conservé, dès que l'une de ces conditions tombe :
 | non calibré | un mot de niveau sanitaire (`healthy`, `safe`, `aqi`, `forecast`…) apparaît, ou la réserve « not calibrated » disparaît |
 | prévision | une prévision est annoncée là où l'API n'en produit aucune |
 | catégorie EPA | le texte nomme une autre catégorie que celle calculée (`Good` devient `Moderate`) |
-| temps | « right now », « currently »… alors que la mention d'âge dit « ago » |
-| panne | SDK absent, clé invalide, erreur, quota ou délai dépassé |
+| temps | « right now », « currently », « today »… ou un titre au présent, alors que la mention d'âge dit « ago » |
+| panne | SDK absent, clé invalide, erreur, quota, ou plus de **5 s** d'attente |
 
 C'est la même discipline que `reformuler_message()` dans
-`src/tools/recommandation.py`, qui tient ce rôle côté serveur pour Ollama. Onze
+`src/tools/recommandation.py`, qui tient ce rôle côté serveur pour Ollama. Des
 tests rejouent chaque cas avec un **faux client** : la suite n'a besoin ni de
 clé, ni de réseau.
+
+Le modèle est `gemini-3.5-flash-lite` (réglable par `GEMINI_MODEL`). **Mesuré**
+le 25 décembre 2026 : `gemini-3.8-flash` échouait en 503 ou 504, le modèle léger
+répondait en 1 à 3 s une fois le SDK chargé. La page n'attend **jamais plus de
+5 secondes**, limite tenue dans l'interface car l'API refuse un délai inférieur à
+dix secondes. Une phrase réussie est gardée six heures, un échec dix minutes.
 
 Pour vérifier qu'un vrai modèle répond — ce qu'un test ne doit justement pas
 faire —, `python verifier_llm.py` appelle les deux chemins (Gemini côté
@@ -295,12 +302,12 @@ le bassin de Los Angeles et resterait juste pour un autre jeu de stations.
 ## Tests
 
 ```bash
-python -m pytest tests/test_dashboard.py -q      # 55 tests
+python -m pytest tests/test_dashboard.py -q      # 64 tests
 ```
 
 Deux familles, et c'est voulu :
 
-- **39 tests sans dépendance** sur `theme.py`, `charts.py` et `api_client.py` :
+- **47 tests sans dépendance** sur `theme.py`, `charts.py` et `api_client.py` :
   palette, ordre fixe, séparation des couleurs d'état, bornes AQI 2024,
   échappement du HTML, trous jamais reliés, une seule échelle de valeur, erreurs
   réseau. S'y ajoutent les garde-fous de la vue citoyen : deux gestes au plus
@@ -309,7 +316,7 @@ Deux familles, et c'est voulu :
   anglais depuis les champs structurés, traduction complète — et non inventée —
   des règles du moteur, bande déduite de l'indice AQI rendu par l'API, et
   résumé des quatre agents tenu sur des champs structurés. Ils tournent toujours.
-- **16 tests sur `app.py`** avec `AppTest`, le banc d'essai de Streamlit, qui
+- **17 tests sur `app.py`** avec `AppTest`, le banc d'essai de Streamlit, qui
   exécute vraiment le script, **page par page** : aucune exception nulle part,
   six entrées de navigation, interface en anglais, bandeau de non-calibration
   présent, alertes sanitaires séparées des anomalies, graphiques et tableaux

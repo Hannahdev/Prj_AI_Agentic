@@ -1,9 +1,13 @@
+import os
 import requests
 import pandas as pd
+from dotenv import load_dotenv
 from datetime import datetime
 from math import radians, sin, cos, sqrt, atan2
 
-API_KEY = "638ee1a7c35db63e3417fa91f0d671af4945142742f995fca6f642edd2773ba1"
+# La clé vient de .env, hors du dépôt : jamais en dur dans un fichier versionné.
+load_dotenv()
+API_KEY = os.environ["OPENAQ_API_KEY"]
 HEADERS = {"X-API-Key": API_KEY}
 BASE_URL = "https://api.openaq.org/v3/locations"
 
